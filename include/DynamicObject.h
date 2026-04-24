@@ -3,11 +3,13 @@
 
 class DynamicObject : public GameObject {
 protected:
-    float speedX;
-    float speedY;
+
+    Vector2D velocity; // Velocity of the dynamic object in 2D space
 
 public:
     DynamicObject(int id, string name, float x, float y, float sX, float sY);
-    void move();
+
+    void Update() override;
+
     void setVelocity(float newspeedX, float newspeedY);
 };

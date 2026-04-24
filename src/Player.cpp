@@ -18,6 +18,15 @@ Player::Player(int id, string name, float x, float y, float sX, float sY, int hp
     }
 }
 
+
+void Player::Update() {
+    if (isAlive) {
+        // نستدعي تحديث الأب حتى البطل يتحرك حسب سرعته الجديدة
+        Character::Update();
+    }
+}
+
+
 void Player::attackTarget(Enemy &target) {
     if (!isAlive) {
         cout <<  "[Player] " << name << " is dead and cannot attack." <<  endl;

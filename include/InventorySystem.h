@@ -12,6 +12,7 @@ protected:
 
 public:
     InventorySystem(int capacity);
+    
     void addItem(string itemName);
     void showInventory();
     bool consumeItem(string itemName);

@@ -13,6 +13,21 @@ Character::Character(int id, string name, float x, float y, float sX, float sY, 
     armor = arm;
 }
 
+void Character::Update() {
+    if(isAlive)
+    {
+        // if alive, update position based on velocity
+        DynamicObject::Update();
+    }
+    else
+    {
+        // if dead, keep it still and don't update position
+        velocity.x = 0;
+        velocity.y = 0;
+    }
+}
+
+
 void Character::takeDamage(int damage) {
     if (!isAlive) return;
 
@@ -20,30 +35,35 @@ void Character::takeDamage(int damage) {
     if (finalDamage < 0) finalDamage = 0;
 
     currentHealth -= finalDamage;
-    cout << YELLOW << "[character] " << CYAN << name << " took " << RED << finalDamage 
-         << " damage." << CYAN << " current health: " << GREEN << currentHealth 
-         << YELLOW << "/" << GREEN << maxHealth << RESET << endl;
+    cout << YELLOW << "[character] " << CYAN << name << " took " << RED << finalDamage ;
+    cout << " damage." << CYAN << " current health: " << GREEN << currentHealth ;
+    cout << YELLOW << "/" << GREEN << maxHealth << RESET << endl;
 
-    if (currentHealth <= 0) {
+    if (currentHealth <= 0) 
+    {
         currentHealth = 0;
         isAlive = false;
-        speedX = 0;
-        speedY = 0;
+        velocity.x = 0;
+        velocity.y = 0;
         cout << YELLOW << "[character] " << RED << name << " has died!" << RESET << endl;
     }
 }
 
 int Character::getAttackPower() {
-    if (isAlive) {
+    if (isAlive) 
+    {
         return attackPower;
-    } else {
+    } 
+    else 
+    {
         cout << YELLOW << "[system] " << RED << name << " is dead and cannot attack." << RESET << endl;
         return 0;
     }
 }
 
 void Character::heal(int amount) {
-    if (!isAlive) {
+    if (!isAlive) 
+    {
         cout << YELLOW << "[system] " << RED << name << " is dead and cannot be healed." << RESET << endl;
         return;
     }
@@ -52,8 +72,8 @@ void Character::heal(int amount) {
     if (currentHealth > maxHealth)
         currentHealth = maxHealth;
 
-    cout << YELLOW << "[character] " << GREEN << name << " healed. current health: " 
-         << currentHealth << YELLOW << "/" << GREEN << maxHealth << RESET << endl;
+    cout << YELLOW << "[character] " << GREEN << name << " healed. current health: " ;
+    cout << currentHealth << YELLOW << "/" << GREEN << maxHealth << RESET << endl;
 }
 
 bool Character::checkAlive() {
@@ -61,7 +81,8 @@ bool Character::checkAlive() {
 }
 
 void Character::respawn() {
-    if (!isAlive) {
+    if (!isAlive) 
+    {
         currentHealth = maxHealth;
         isAlive = true;
         cout << YELLOW << "[System] " << CYAN << name << " has respawned with full health!" << RESET << endl;

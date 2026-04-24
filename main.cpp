@@ -6,7 +6,7 @@
 #include "colors.h" 
 #include "Player.h"
 #include "Enemy.h"
-#include "vehicle.h"
+#include "Mount.h"
 #include "staticObject.h"
 
 using namespace std;
@@ -65,7 +65,7 @@ int main() {
     Enemy Dragon(110, "Dragon Hatchling", 100, 100, 0, 0, 200, 50, 100);
 
     // سعة الخزان 100، وتصرف 10 لترات بكل دوسة بنزين
-    vehicle myCar(3, "Jeep", 0, 0, 20, 20, 100, 10);
+    Mount myHorse(3, "Shadow", 0, 0, 20, 20, 100, 10);
 
     int choice;
     bool isPlaying = true;
@@ -86,8 +86,8 @@ int main() {
         switch (choice) {
             case 1:
                 // ننطي سرعة للبطل ونحركه
-                myPlayer.setVelocity(5, 5); 
-                myPlayer.move();
+                myPlayer.Update(); // بدل myPlayer.move()
+                cout << GREEN << "[System] You moved to a new location!" << RESET << endl;
                 break;
             
             //=======================================================================
@@ -202,7 +202,7 @@ int main() {
 
             case 5:
                // استدعاء دالة القيادة مالت المركبة
-                myCar.drive();
+                myHorse.Update();
                 break;
 
             case 6:

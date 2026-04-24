@@ -13,10 +13,12 @@ Player::Player(int id, string name, float x, float y, float sX, float sY, int hp
     experienceToNextLevel = 100;
     luckBonus = luck;
 
+    /*
     for(int i = 0; i < startPotions; i++) {
         addItem("Health Potion");
-    }
+    }*/
 }
+    
 
 
 void Player::Update() {
@@ -62,15 +64,15 @@ void Player::attackTarget(Enemy &target) {
             int itemType = rand() % 3; 
             if (itemType == 0) {
                 cout << "[Loot] The enemy dropped a Health Potion!" << endl;
-                addItem("Health Potion");
+                //addItem("Health Potion");
             } 
             else if (itemType == 1) {
                 cout << "[Loot] The enemy dropped a Strength Potion!" << endl;
-                addItem("Strength Potion");
+                //addItem("Strength Potion");
             } 
             else {
                 cout << "[Loot] The enemy dropped a Smoke Bomb!"    << endl;
-                addItem("Smoke Bomb");
+               // addItem("Smoke Bomb");
             }
         } else {
             cout << "[Loot] The enemy dropped nothing but dust..." << endl;
@@ -116,37 +118,7 @@ void Player::gainExperience(int xp) {
     }
 }
 
-void Player::pickUpItem(string itemName) {
-    if (!isAlive) {
-        cout <<"[system] " << "dead players cannot pick up items." << endl;
-        return;
-    }
-    addItem(itemName);
-}
 
-bool Player::useItem(string itemName) {
-    if (!isAlive) return false;
-
-    if (consumeItem(itemName)) {
-        if (itemName == "Health Potion") {
-            currentHealth += 50; 
-            if (currentHealth > maxHealth) currentHealth = maxHealth; 
-            cout << "\n[Item] " << name <<  " drank a Health Potion! Restored 50 HP." << endl;
-            cout <<"Current Health: " <<  currentHealth << "/" << maxHealth <<  endl;
-        } 
-        else if (itemName == "Strength Potion") {
-            attackPower += 10; 
-            cout << "\n[Item] " << name <<  " drank a Strength Potion! +10 Attack Power." << endl;
-        } 
-        else if (itemName == "Smoke Bomb") {
-            cout << "\n[Item] POOF! A Smoke Bomb was used. You are hidden from enemies!" <<  endl;
-        }
-        return true;
-    } else {
-        cout << "\n[Inventory] You don't have a " << itemName << " left!" << endl;
-        return false;
-    }
-}
 
 void Player::printPlayerStats() {
     cout <<  "\n=== Player Stats ===" << endl;

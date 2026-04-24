@@ -17,7 +17,5 @@ public:
 
     void attackTarget(Enemy &target);
     void gainExperience(int xp);
-    void pickUpItem(string itemName);
-    bool useItem(string itemName);
     void printPlayerStats();
 };

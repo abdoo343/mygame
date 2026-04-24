@@ -1,19 +1,22 @@
 #pragma once
 #include <iostream>
-#include <string>
+#include <vector>
+#include "Item.h"
 
-using namespace std;
+
 
 class InventorySystem {
 protected:
-    int maxCapacity;
-    int currentItemCount;
-    string items[10];
+    // الحقيبة صارت تخزن بوينترات للأب (يعني تكدر تشيل سيف، درع، أو جرعة)
+    vector<Item*> items; 
+    int capacity;
 
 public:
-    InventorySystem(int capacity);
-    
-    void addItem(string itemName);
+    InventorySystem(int cap);
+    ~InventorySystem(); // دالة هدم لتنظيف الذاكرة
+
+    bool addItem(Item* newItem);
     void showInventory();
-    bool consumeItem(string itemName);
+    Item* getItem(int index);
+    void removeItem(int index);
 };

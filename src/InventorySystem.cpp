@@ -1,62 +1,53 @@
 #include "InventorySystem.h"
 #include "colors.h"
 
-InventorySystem::InventorySystem(int capacity) {
-    if (capacity > 10) 
-    {
-        maxCapacity = 10;
-    } 
-    else 
-    {
-        maxCapacity = capacity;
-    }
-    currentItemCount = 0;
+InventorySystem::InventorySystem(int cap) {
+    capacity = cap;
 }
 
-void InventorySystem::addItem(string itemName) {
-    if (currentItemCount < maxCapacity) 
-    {
-        items[currentItemCount] = itemName;
-        currentItemCount++;
-        cout << YELLOW << "[Inventory] Added item: " << RESET << itemName ;
-        cout << " | Space left: " << (maxCapacity - currentItemCount) << endl;
-    } 
-    else 
-    {
-        cout << YELLOW << "[Inventory] Cannot add item: " << RESET << itemName 
-             << ". Inventory is full!" << endl;
+InventorySystem::~InventorySystem() {
+    for (Item* item : items) {
+        delete item; 
+    }
+    items.clear();
+}
+
+bool InventorySystem::addItem(Item* newItem) {
+    if (items.size() < capacity) {
+        items.push_back(newItem);
+        cout << GREEN << "[Inventory] Added: " << CYAN << newItem->getName() << RESET << endl;
+        return true;
+    } else {
+        cout << RED << "[Inventory] Bag is full! Cannot pick up " << newItem->getName() << RESET << endl;
+        return false; // الحقيبة مليانة
     }
 }
 
 void InventorySystem::showInventory() {
-    cout << YELLOW << "\n=== Backpack Contents ===" << RESET << endl;
-
-    if (currentItemCount == 0) 
-    {
-        cout << RED << "The backpack is empty." << RESET << endl;
-    } 
-    else 
-    {
-        for (int i = 0; i < currentItemCount; i++) 
-        {
-            cout << i + 1 << ". " << items[i] << endl;
-        }
+    cout << YELLOW << "\n=== Inventory (" << items.size() << "/" << capacity << ") ===" << RESET << endl;
+    if (items.empty()) {
+        cout << "Your bag is empty." << endl;
+        return;
     }
-    cout << YELLOW << "=========================\n" << RESET << endl;
+
+    for (int i = 0; i < items.size(); i++) {
+        cout << "[" << i + 1 << "] ";
+        items[i]->printDetails(); 
+    }
+    cout << YELLOW << "===============================" << RESET << endl;
 }
 
-bool InventorySystem::consumeItem(string itemName) {
-    for (int i = 0; i < currentItemCount; i++) 
-    {
-        if (items[i] == itemName) 
-        {
-            for (int j = i; j < currentItemCount - 1; j++) 
-            {
-                items[j] = items[j + 1];
-            }
-            currentItemCount--;
-            return true;
-        }
+Item* InventorySystem::getItem(int index) {
+    if (index >= 0 && index < items.size()) {
+        return items[index];
     }
-    return false;
+    return nullptr; // إذا الرقم غلط نرجع فراغ
+}
+
+void InventorySystem::removeItem(int index) {
+    if (index >= 0 && index < items.size()) {
+        // نمسح الغرض من الحقيبة بس ما نسويله Delete، 
+        // لأن ممكن البطل نقله لخانة التجهيز (اللبس).
+        items.erase(items.begin() + index);
+    }
 }

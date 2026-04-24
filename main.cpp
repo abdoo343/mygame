@@ -137,17 +137,17 @@ int main() {
                     }
                     else if (combatChoice == 2) 
                     {
-                        myPlayer.showInventory(); 
-                        cout << CYAN << "Enter the exact name of the item: " << RESET;
-                        string itemToUse;
-                        cin.ignore(); 
-                        getline(cin, itemToUse); 
+                        // myPlayer.showInventory(); 
+                        // cout << CYAN << "Enter the exact name of the item: " << RESET;
+                        // string itemToUse;
+                        // cin.ignore(); 
+                        // getline(cin, itemToUse); 
                 
-                        bool itemUsed = myPlayer.useItem(itemToUse);
-                        if (itemUsed && itemToUse == "Smoke Bomb") 
-                        {
-                            inCombat = false; // الهروب من القتال
-                        }
+                        // bool itemUsed = myPlayer.useItem(itemToUse);
+                        // if (itemUsed && itemToUse == "Smoke Bomb") 
+                        // {
+                        //     inCombat = false; // الهروب من القتال
+                        // }
                     }
                     else 
                     {
@@ -191,7 +191,7 @@ int main() {
                 cin.ignore(); 
                 getline(cin, itemToUse); 
     
-                myPlayer.useItem(itemToUse);
+               // myPlayer.useItem(itemToUse);
                 break;
             }
 

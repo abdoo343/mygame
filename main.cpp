@@ -137,17 +137,15 @@ int main() {
                     }
                     else if (combatChoice == 2) 
                     {
-                        // myPlayer.showInventory(); 
-                        // cout << CYAN << "Enter the exact name of the item: " << RESET;
-                        // string itemToUse;
-                        // cin.ignore(); 
-                        // getline(cin, itemToUse); 
-                
-                        // bool itemUsed = myPlayer.useItem(itemToUse);
-                        // if (itemUsed && itemToUse == "Smoke Bomb") 
-                        // {
-                        //     inCombat = false; // الهروب من القتال
-                        // }
+                        myPlayer.myBag.showInventory(); 
+                        cout << CYAN << "Enter item number to use (0 to cancel): " << RESET;
+                        int itemIndex;
+                        cin >> itemIndex;
+        
+                        if (itemIndex > 0) {
+                           
+                           myPlayer.useItemFromBag(itemIndex - 1); 
+                        }
                     }
                     else 
                     {
@@ -181,18 +179,29 @@ int main() {
             //=======================================================================
 
             case 3: {
-                // عرض الحقيبة
-                myPlayer.showInventory(); 
-    
-                cout << CYAN << "Enter the exact name of the item to use: " << RESET;
-                string itemToUse;
-    
-                // تنظيف الذاكرة المؤقتة 
-                cin.ignore(); 
-                getline(cin, itemToUse); 
-    
-               // myPlayer.useItem(itemToUse);
-                break;
+               myPlayer.myBag.showInventory(); 
+               cout << CYAN << "Enter item number (0 to cancel): " << RESET;
+               int itemIndex;
+               cin >> itemIndex;
+
+               if (itemIndex > 0) {
+                   int actualIndex = itemIndex - 1; 
+
+                   cout << YELLOW << "[1] Equip Item\n[2] Consume Item\n" << RESET << "Choice: ";
+                   int action;
+                   cin >> action;
+
+                   if (action == 1) 
+                   {
+                   myPlayer.equipItemFromBag(actualIndex); // يلبس السيف أو الدرع
+                   } 
+                   else 
+                   if (action == 2) 
+                   {
+                       myPlayer.useItemFromBag(actualIndex);   // يشرب الجرعة
+                   }
+        }
+        break;
             }
 
             case 4:

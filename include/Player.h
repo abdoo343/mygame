@@ -1,9 +1,10 @@
 #pragma once
 #include "Character.h"
 #include "InventorySystem.h"
+#include "EquipmentSystem.h"
 #include "Enemy.h"
 
-class Player : public Character, public InventorySystem {
+class Player : public Character {
 protected:
     int level;
     int experience;
@@ -11,9 +12,19 @@ protected:
     int luckBonus;
 
 public:
-    Player(int id, string name, float x, float y, float sX, float sY, int hp, int atk, int invCapacity, int luck, int startPotions);
+    
+    // دمج نظام الحقيبة ونظام التجهيز داخل اللاعب لأنه اللاعب هو الوحيد اللي يحتاجهم في هذا المشروع، وهذا يسهل علينا إدارة الذاكرة والتفاعل بين الأنظمة المختلفة.
+    InventorySystem myBag;
+    EquipmentSystem myGear;
+
+    Player(int id, string name, float x, float y, float sX, float sY, int hp, int atk, int invCapacity,  int luck, int startPotions);
     
     void Update() override;
+    
+    //inventory and equipment management functions
+    void pickUpItem(Item* newItem);
+    void equipItemFromBag(int index);
+    void useItemFromBag(int index);
 
     void attackTarget(Enemy &target);
     void gainExperience(int xp);

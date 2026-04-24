@@ -29,4 +29,5 @@ public:
     void attackTarget(Enemy &target);
     void gainExperience(int xp);
     void printPlayerStats();
+    int getTotalLuck();
 };

@@ -105,13 +105,11 @@ void Player::equipItemFromBag(int index) {
     myBag.removeItem(index);
 
     // إذا الإيد كان بيها غرض قديم، نرجعه للحقيبة!
-    if (oldItem != nullptr) {
+    if (oldItem != nullptr) 
+    {
         myBag.addItem(oldItem);
     }
 }
-
-
-
 
 void Player::attackTarget(Enemy &target) {
     if (!isAlive) 
@@ -126,10 +124,7 @@ void Player::attackTarget(Enemy &target) {
         return; 
     }
    
-    // 1. احسب الحظ الكلي (حظ البطل الأساسي + حظ التعويذة إذا لابسها)
-    int totalLuck = luckBonus + myGear.getBonusLuck();
-
-    // 2. احسب الدمج الكلي (هجوم البطل + دمج السيف إذا لابسه)
+   int totalLuck = getTotalLuck();
     int currentDamage = attackPower + myGear.getBonusDamage();
     int critRoll = rand() % 100; 
 
@@ -144,45 +139,13 @@ void Player::attackTarget(Enemy &target) {
          << " for " <<  currentDamage << " damage!" << endl;
     
     target.takeDamage(currentDamage);
-
-    if (!target.checkAlive()) 
-    {
-        cout << "[System] " << "You defeated the enemy!" << endl;
-        gainExperience(target.getXPReward());
+}
 
 
-        int dropRoll = rand() % 100; 
-        int dropChance = 30 + totalLuck; 
+int Player::getTotalLuck(){
+    int totalLuck = luckBonus + myGear.getBonusLuck();
 
-       if (dropRoll < dropChance) 
-       {
-           int itemType = rand() % 3; 
-        
-           if (itemType == 0) 
-           {
-               cout << GREEN << "[Loot] The enemy dropped a Health Potion!" << RESET << endl;
-                // نصنع جرعة حقيقية ونرميها بالحقيبة
-               myBag.addItem(new Consumable(201, "Health Potion", "Restores 50 HP", 50));
-           } 
-           else 
-           if (itemType == 1) 
-           {
-               cout << CYAN << "[Loot] The enemy dropped an Iron Sword!" << RESET << endl;
-               // نصنع سيف حقيقي ونرميه بالحقيبة
-               myBag.addItem(new Weapon(202, "Iron Sword", "A sharp standard sword", 15));
-           } 
-           else 
-           {
-               cout << BLUE << "[Loot] The enemy dropped Leather Armor!" << RESET << endl;
-               // نصنع درع حقيقي ونرميه بالحقيبة
-               myBag.addItem(new Armor(203, "Leather Armor", "Basic protection", 10));
-           }
-       } 
-       else 
-       {
-           cout << YELLOW << "[Loot] The enemy dropped nothing..." << RESET << endl;
-       }
-    }
+    return totalLuck;
 }
 
 void Player::gainExperience(int xp) {

@@ -1,5 +1,5 @@
 #pragma once
-#include "DynamicObject.h"
+#include "Core/DynamicObject.h"
 
 class Character : public DynamicObject {
 protected:

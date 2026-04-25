@@ -6,7 +6,7 @@ SRC_DIR = src
 INC_DIR = include
 
 # جلب ملف الـ main وكل ملفات الـ cpp
-SOURCES = main.cpp $(wildcard $(SRC_DIR)/*.cpp)
+SOURCES = main.cpp $(wildcard $(SRC_DIR)/*.cpp) $(wildcard $(SRC_DIR)/*/*.cpp)
 
 # مكتبات الرسوميات الخاصة بـ Raylib لنظام لينكس
 LIBS = -lraylib -lGL -lm -lpthread -ldl -lrt -lX11

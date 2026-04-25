@@ -1,6 +1,6 @@
-#include "CombatManager.h"
-#include "MenuHandler.h" 
-#include "colors.h"
+#include "Systems/CombatManager.h"
+#include "Utils/MenuHandler.h" 
+#include "Utils/colors.h"
 
 #include <iostream>
 #include <cstdlib>

@@ -1,8 +1,8 @@
 #pragma once
-#include "Character.h"
-#include "InventorySystem.h"
-#include "EquipmentSystem.h"
-#include "Enemy.h"
+#include "Entities/Character.h"
+#include "Items/InventorySystem.h"
+#include "Items/EquipmentSystem.h"
+#include "Entities/Enemy.h"
 
 class Player : public Character {
 protected:

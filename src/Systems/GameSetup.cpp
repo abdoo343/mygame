@@ -1,6 +1,6 @@
-#include "GameSetup.h"
-#include "colors.h"
-#include "MenuHandler.h"
+#include "Systems/GameSetup.h"
+#include "Utils/colors.h"
+#include "Utils/MenuHandler.h"
 #include <iostream>
 #include <string>
 

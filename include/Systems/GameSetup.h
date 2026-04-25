@@ -1,7 +1,7 @@
 #pragma once
-#include "Player.h"
-#include "Enemy.h"
-#include "Mount.h"
+#include "Entities/Player.h"
+#include "Entities/Enemy.h"
+#include "Entities/Mount.h"
 #include <vector>
 
 

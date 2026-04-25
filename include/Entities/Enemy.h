@@ -1,5 +1,5 @@
 #pragma once
-#include "Character.h"
+#include "Entities/Character.h"
 
 class Enemy : public Character {
 protected:

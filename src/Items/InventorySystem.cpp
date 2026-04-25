@@ -1,5 +1,5 @@
-#include "InventorySystem.h"
-#include "colors.h"
+#include "Items/InventorySystem.h"
+#include "Utils/colors.h"
 
 InventorySystem::InventorySystem(int cap) {
     capacity = cap;

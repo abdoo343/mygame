@@ -1,5 +1,5 @@
-#include "Player.h"
-#include "colors.h"
+#include "Entities/Player.h"
+#include "Utils/colors.h"
 #include <iostream>
 #include <cstdlib> // من أجل rand()
 
@@ -114,13 +114,13 @@ void Player::equipItemFromBag(int index) {
 void Player::attackTarget(Enemy &target) {
     if (!isAlive) 
     {
-        cout <<  "[Player] " << name << " is dead and cannot attack." <<  endl;
+        cout <<YELLOW << "[Player] "<<CYAN << name << " is dead and cannot attack." <<RESET<<  endl;
         return;
     }
 
     if (!target.checkAlive()) 
     {
-        cout << "[System] " << "The enemy is already dead! You can't attack it anymore." << endl;
+        cout <<YELLOW << "[System] " << target.getName() << " is already dead! You can't attack it anymore." <<RESET<< endl;
         return; 
     }
    
@@ -135,8 +135,8 @@ void Player::attackTarget(Enemy &target) {
         cout <<RED<< "!!! CRITICAL HIT !!! "<<RESET ;
     }
 
-    cout <<  "[Player] " << name << " attacks " << target.getName() 
-         << " for " <<  currentDamage << " damage!" << endl;
+    cout <<YELLOW << "[Player] " <<CYAN<< name << " attacks " << target.getName() ;
+    cout << " for " <<RED<<  currentDamage << " damage!" <<RESET<< endl;
     
     target.takeDamage(currentDamage);
 }
@@ -193,11 +193,11 @@ void Player::gainExperience(int xp) {
 
 
 void Player::printPlayerStats() {
-    cout <<  "\n=== Player Stats ===" << endl;
-    cout << "Name" << ": "<< name ;
-    cout << " |" <<  " Level"  << ": " << level ;
-    cout <<  " |" <<  " XP" << ": "  << experience << "/" << experienceToNextLevel << endl;
+    cout <<YELLOW<<  "\n=== Player Stats ===" << endl;
+    cout <<CYAN<< "Name" <<YELLOW <<": "<<CYAN<< name ;
+    cout <<YELLOW << " |" << CYAN << " Level"  <<YELLOW << ": " <<CYAN<< level ;
+    cout <<YELLOW << " |" << GREEN << " XP" <<YELLOW << ": "  <<GREEN<< experience <<YELLOW<< "/" <<GREEN<< experienceToNextLevel << endl;
 
-    cout << "Health" << ": " << currentHealth << "/" << maxHealth ;
-    cout << " |" << " Attack Power" << ": " << attackPower << endl;
+    cout << "Health" <<YELLOW << ": " <<GREEN<< currentHealth <<YELLOW<< "/" <<GREEN<< maxHealth ;
+    cout <<YELLOW << " |" << RED << " Attack Power" <<YELLOW << ": " <<RED<< attackPower <<RESET<< endl;
 }

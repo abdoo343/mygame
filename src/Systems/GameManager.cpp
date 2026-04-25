@@ -1,7 +1,7 @@
-#include "GameManager.h"
-#include "MenuHandler.h"
-#include "CombatManager.h"
-#include "colors.h"
+#include "Systems/GameManager.h"
+#include "Systems/CombatManager.h"
+#include "Utils/MenuHandler.h"
+#include "Utils/colors.h"
 
 #include <iostream>
 #include <cstdlib>

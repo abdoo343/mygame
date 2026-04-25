@@ -1,4 +1,4 @@
-#include "EquipmentSystem.h"
+#include "Items/EquipmentSystem.h"
 
 // بالبداية البطل ما لابس شي (كل الخانات فارغة)
 EquipmentSystem::EquipmentSystem() {

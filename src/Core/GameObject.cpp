@@ -1,5 +1,5 @@
-#include "GameObject.h"
-#include "colors.h" 
+#include "Core/GameObject.h"
+#include "Utils/colors.h" 
 
 GameObject::GameObject(int objectId, string objectName, float startX, float startY, float w, float h) {
     id = objectId;

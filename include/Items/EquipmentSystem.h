@@ -1,5 +1,5 @@
 #pragma once
-#include "Item.h"
+#include "Items/Item.h"
 #include <iostream>
 
 class EquipmentSystem {

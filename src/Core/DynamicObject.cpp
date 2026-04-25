@@ -1,5 +1,5 @@
-#include "DynamicObject.h"
-#include "colors.h"
+#include "Core/DynamicObject.h"
+#include "Utils/colors.h"
 #include <iostream>
 
 using namespace std;

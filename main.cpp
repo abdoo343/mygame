@@ -3,15 +3,15 @@
 #include <cstdlib> 
 #include <ctime>
 
-#include "colors.h" 
-#include "Player.h"
-#include "Enemy.h"
-#include "Mount.h"
-#include "MenuHandler.h"
-#include "staticObject.h"
-#include "GameSetup.h"
-#include "CombatManager.h"
-#include "GameManager.h"
+#include "Utils/colors.h" 
+#include "Entities/Player.h"
+#include "Entities/Enemy.h"
+#include "Entities/Mount.h"
+#include "Utils/MenuHandler.h"
+#include "Core/staticObject.h"
+#include "Systems/GameSetup.h"
+#include "Systems/CombatManager.h"
+#include "Systems/GameManager.h"
 
 using namespace std;
 

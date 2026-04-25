@@ -1,5 +1,5 @@
-#include "Character.h"
-#include "colors.h"
+#include "Entities/Character.h"
+#include "Utils/colors.h"
 #include <iostream>
 
 using namespace std;

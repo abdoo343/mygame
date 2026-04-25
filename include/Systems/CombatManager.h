@@ -1,6 +1,6 @@
 #pragma once
-#include "Player.h"
-#include "Enemy.h"
+#include "Entities/Player.h"
+#include "Entities/Enemy.h"
 
 
 void handleCombat(Player &myPlayer, Enemy &targetEnemy);

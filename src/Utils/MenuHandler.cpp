@@ -1,5 +1,5 @@
-#include "MenuHandler.h"
-#include "colors.h"
+#include "Utils/MenuHandler.h"
+#include "Utils/colors.h"
 #include <iostream>
 
 using namespace std;

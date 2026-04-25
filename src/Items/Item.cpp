@@ -21,8 +21,8 @@ Weapon::Weapon(int id, string name, string desc, int dmg)
 int Weapon::getDamage() { return attackDamage; }
 
 void Weapon::printDetails() {
-    cout << YELLOW << "[Weapon] " << CYAN << name << RESET ;
-    cout << " | Damage: " << RED << "+" << attackDamage << RESET ;
+    cout << T_YELLOW << "[Weapon] " << T_CYAN << name << T_RESET ;
+    cout << " | Damage: " << T_RED << "+" << attackDamage << T_RESET ;
     cout << " | " << description << endl;
 }
 
@@ -35,8 +35,8 @@ Armor::Armor(int id, string name, string desc, int def)
 int Armor::getDefense() { return defense; }
 
 void Armor::printDetails() {
-    cout << YELLOW << "[Armor] " << CYAN << name << RESET ;
-    cout << " | Defense: " << GREEN << "+" << defense << RESET ;
+    cout << T_YELLOW << "[Armor] " << T_CYAN << name << T_RESET ;
+    cout << " | Defense: " << T_GREEN << "+" << defense << T_RESET ;
     cout << " | " << description << endl;
 }
 
@@ -49,8 +49,8 @@ Consumable::Consumable(int id, string name, string desc, int heal)
 int Consumable::getHealAmount() { return healAmount; }
 
 void Consumable::printDetails() {
-    cout << YELLOW << "[Consumable] " << CYAN << name << RESET ;
-    cout << " | Restores: " << GREEN << "+" << healAmount << " HP" << RESET ;
+    cout << T_YELLOW << "[Consumable] " << T_CYAN << name << T_RESET ;
+    cout << " | Restores: " << T_GREEN << "+" << healAmount << " HP" << T_RESET ;
     cout << " | " << description << endl;
 }
 
@@ -63,8 +63,8 @@ Talisman::Talisman(int id, string name, string desc, int luck)
 int Talisman::getLuckBoost() { return luckBoost; }
 
 void Talisman::printDetails() {
-    cout << YELLOW << "[Talisman] " << CYAN << name << RESET ;
-    cout << " | Luck Bonus: " << BLUE << "+" << luckBoost << "%" << RESET ;
+    cout << T_YELLOW << "[Talisman] " << T_CYAN << name << T_RESET ;
+    cout << " | Luck Bonus: " << T_BLUE << "+" << luckBoost << "%" << T_RESET ;
     cout << " | " << description << endl;
 }
 
@@ -75,6 +75,6 @@ GeneralItem::GeneralItem(int id, string name, string desc)
 }
 
 void GeneralItem::printDetails() {
-    cout << YELLOW << "[General] " << CYAN << name << RESET ;
+    cout << T_YELLOW << "[General] " << T_CYAN << name << T_RESET ;
     cout << " | " << description << endl;
 }

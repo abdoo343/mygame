@@ -13,39 +13,46 @@ InventorySystem::~InventorySystem() {
 }
 
 bool InventorySystem::addItem(Item* newItem) {
-    if (items.size() < capacity) {
+    if (items.size() < capacity) 
+    {
         items.push_back(newItem);
-        cout << GREEN << "[Inventory] Added: " << CYAN << newItem->getName() << RESET << endl;
+        cout << T_GREEN << "[Inventory] Added: " << T_CYAN << newItem->getName() << T_RESET << endl;
         return true;
-    } else {
-        cout << RED << "[Inventory] Bag is full! Cannot pick up " << newItem->getName() << RESET << endl;
+    } 
+    else 
+    {
+        cout << T_RED << "[Inventory] Bag is full! Cannot pick up " << newItem->getName() << T_RESET << endl;
         return false; // الحقيبة مليانة
     }
 }
 
 void InventorySystem::showInventory() {
-    cout << YELLOW << "\n=== Inventory (" << items.size() << "/" << capacity << ") ===" << RESET << endl;
-    if (items.empty()) {
+    cout << T_YELLOW << "\n=== Inventory (" << items.size() << "/" << capacity << ") ===" << T_RESET << endl;
+    if (items.empty()) 
+    {
         cout << "Your bag is empty." << endl;
         return;
     }
 
-    for (int i = 0; i < items.size(); i++) {
+    for (int i = 0; i < items.size(); i++) 
+    {
         cout << "[" << i + 1 << "] ";
         items[i]->printDetails(); 
     }
-    cout << YELLOW << "===============================" << RESET << endl;
+    cout << T_YELLOW << "===============================" << T_RESET << endl;
 }
 
 Item* InventorySystem::getItem(int index) {
-    if (index >= 0 && index < items.size()) {
+    if (index >= 0 && index < items.size()) 
+    {
         return items[index];
     }
     return nullptr; // إذا الرقم غلط نرجع فراغ
 }
 
 void InventorySystem::removeItem(int index) {
-    if (index >= 0 && index < items.size()) {
+    if (index >= 0 && index < items.size()) 
+    {
         // نمسح الغرض من الحقيبة بس ما نسويله Delete، 
         // لأن ممكن البطل نقله لخانة التجهيز (اللبس).
         items.erase(items.begin() + index);

@@ -12,9 +12,9 @@ GameObject::GameObject(int objectId, string objectName, float startX, float star
 }
 
 void GameObject::Draw() {
-    cout << YELLOW << "Object:" << RESET << name << endl; 
-    cout << YELLOW << "Location: (" << RESET << position.x << "," << position.y << ")" << endl;
-    cout << YELLOW << "-----------------------------" << RESET << endl;
+    cout << T_YELLOW << "Object:" << T_RESET << name << endl; 
+    cout << T_YELLOW << "Location: (" << T_RESET << position.x << "," << position.y << ")" << endl;
+    cout << T_YELLOW << "-----------------------------" << T_RESET << endl;
 }
 
 

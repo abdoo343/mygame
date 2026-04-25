@@ -21,7 +21,7 @@ void runGameLoop(Player &myPlayer, vector<Enemy> &enemiesList, Mount &myHours) {
         {
             case 1:
                 myPlayer.Update(); 
-                cout << GREEN << "[System] You moved to a new location!" << RESET << endl;
+                cout << T_GREEN << "[System] You moved to a new location!" << T_RESET << endl;
                 break;
             
             case 2: 
@@ -35,14 +35,14 @@ void runGameLoop(Player &myPlayer, vector<Enemy> &enemiesList, Mount &myHours) {
             case 3: 
             {
                myPlayer.myBag.showInventory(); 
-               cout << CYAN << "Enter item number (0 to cancel): " << RESET;
+               cout << T_CYAN << "Enter item number (0 to cancel): " << T_RESET;
                int itemIndex;
                cin >> itemIndex;
 
                if (itemIndex > 0) 
                {
                    int actualIndex = itemIndex - 1; 
-                   cout << YELLOW << "[1] Equip Item\n[2] Consume Item\n" << RESET << "Choice: ";
+                   cout << T_YELLOW << "[1] Equip Item\n[2] Consume Item\n" << T_RESET << "Choice: ";
                    int action;
                    cin >> action;
 
@@ -68,18 +68,18 @@ void runGameLoop(Player &myPlayer, vector<Enemy> &enemiesList, Mount &myHours) {
                 break;
 
             case 6:
-                cout << CYAN << "Exiting game...\n" << BLUE << " Goodbye!\n" << RESET;
+                cout << T_CYAN << "Exiting game...\n" << T_BLUE << " Goodbye!\n" << T_RESET;
                 isPlaying = false;
                 break;
 
             default:
-                cout << RED << "Invalid choice! Please try again.\n" << RESET;
+                cout << T_RED << "Invalid choice! Please try again.\n" << T_RESET;
         }
 
         if (!myPlayer.checkAlive()) 
         {
-            cout << RED << "\n*** GAME OVER ***\n" << RESET;
-            cout << BLUE << myPlayer.getName() << " has fallen in battle...\n" << RESET;
+            cout << T_RED << "\n*** GAME OVER ***\n" << T_RESET;
+            cout << T_BLUE << myPlayer.getName() << " has fallen in battle...\n" << T_RESET;
             isPlaying = false;
         }
     }

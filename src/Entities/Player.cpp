@@ -3,6 +3,7 @@
 #include <iostream>
 #include <cstdlib> // من أجل rand()
 
+#include "raylib.h"
 
 using namespace std;
 
@@ -20,11 +21,92 @@ Player::Player(int id, string name, float x, float y, float sX, float sY, int hp
 
 }
 
+void Player::loadGraphics(const char* fileName) {
+    sprite = LoadTexture(fileName); // Raylib دالة من
+
+    frameRec = { 0.0f, 0.0f, (float)sprite.width / 9.0f, (float)sprite.height / 7.0f };
+}
+
 void Player::Update() {
-    if (isAlive) {
-        // نستدعي تحديث الأب حتى البطل يتحرك حسب سرعته الجديدة
-        Character::Update();
+    float speed = 4.0f; // سرعة البطل
+    bool isMoving = false;
+
+    float frameWidth = (float)sprite.width / 9.0f; 
+    float frameHeight = (float)sprite.height / 7.0f;
+
+    if (IsKeyDown(KEY_RIGHT)) 
+    { 
+        position.x += speed; 
+        currentRow = 1; 
+        frameRec.width = frameWidth; 
+        isMoving = true; 
+    } 
+    else 
+    if (IsKeyDown(KEY_LEFT))  
+    { 
+        position.x -= speed; 
+        currentRow = 1; 
+        frameRec.width = -frameWidth; 
+        isMoving = true; 
+    } 
+    else 
+    if (IsKeyDown(KEY_DOWN))  
+    { 
+        position.y += speed; 
+        currentRow = 0; 
+        frameRec.width = frameWidth; 
+        isMoving = true; 
+    } 
+    else 
+    if (IsKeyDown(KEY_UP))    
+    { 
+        position.y -= speed; 
+        currentRow = 0; 
+        frameRec.width = frameWidth; 
+        isMoving = true; 
     }
+
+    if (isMoving) 
+    {
+        frameTimer += GetFrameTime(); // GetFrameTime تحسب الوقت بين كل فريم
+        if (frameTimer >= 0.1f) 
+        {     // كل 0.1 ثانية نبدل الصورة
+            currentFrame++;
+            if (currentFrame > 5) currentFrame = 0; // نفرض إن حركة المشي 6 إطارات
+            frameTimer = 0.0f;
+        }
+    } 
+    else 
+    {
+        currentFrame = 0; // إذا وكف البطل، نرجعه لفرام الوقوف (Idle)
+    }
+
+    if (frameRec.width < 0) 
+    {
+        // إذا كان لليسار (معكوس)، لازم نبدأ القص من نهاية الفريم
+        frameRec.x = (currentFrame * frameWidth) + frameWidth;
+    } 
+    else 
+    {
+        frameRec.x = currentFrame * frameWidth;
+    }
+    frameRec.y = currentRow * frameHeight;
+}
+
+void Player::Draw() {
+    float drawWidth = frameRec.width;
+    if (drawWidth < 0) drawWidth = -drawWidth; 
+
+    Rectangle destRec = { position.x, position.y, drawWidth * scale, frameRec.height * scale };
+    DrawTexturePro(sprite, frameRec, destRec, {0.0f, 0.0f}, 0.0f, WHITE);
+    
+    
+    // نحسب عرض النص، ونضيف نصف عرض البطل لـ X حتى يصير الاسم بالسنتر!
+    int textWidth = MeasureText(name.c_str(), 20); 
+    float textX = position.x + ((drawWidth * scale) / 2.0f) - (textWidth / 2.0f); 
+    
+    // نرفع الاسم ليگدام أكثر (y - 35) لأن البطل كبر
+    DrawText(name.c_str(), textX, position.y + 170, 20, WHITE);
 }
 
 
@@ -36,7 +118,7 @@ void Player::useItemFromBag(int index) {
     
     if (item == nullptr) 
     {
-        cout << RED << "[System] Invalid item slot!" << RESET << endl;
+        cout << T_RED << "[System] Invalid item slot!" << T_RESET << endl;
         return;
     }
 
@@ -49,8 +131,8 @@ void Player::useItemFromBag(int index) {
         currentHealth += potion->getHealAmount();
         if (currentHealth > maxHealth) currentHealth = maxHealth;
 
-        cout << GREEN << "\n[Item] " << name << " drank " << potion->getName() ;
-        cout << " and restored HP! (" << currentHealth << "/" << maxHealth << ")" << RESET << endl;
+        cout << T_GREEN << "\n[Item] " << name << " drank " << potion->getName() ;
+        cout << " and restored HP! (" << currentHealth << "/" << maxHealth << ")" << T_RESET << endl;
         
         //  نمسحها من الحقيبة أولاً
         myBag.removeItem(index); 
@@ -59,7 +141,7 @@ void Player::useItemFromBag(int index) {
     } 
     else 
     {
-        cout << YELLOW << "\n[System] You cannot consume this item! Equip it instead." << RESET << endl;
+        cout << T_YELLOW << "\n[System] You cannot consume this item! Equip it instead." << T_RESET << endl;
     }
 }
 
@@ -74,7 +156,7 @@ void Player::equipItemFromBag(int index) {
 
     if (itemToEquip == nullptr) 
     {
-        cout << RED << "[System] Invalid item slot!" << RESET << endl;
+        cout << T_RED << "[System] Invalid item slot!" << T_RESET << endl;
         return;
     }
 
@@ -97,7 +179,7 @@ void Player::equipItemFromBag(int index) {
             break;
 
         default:
-            cout << YELLOW << "[System] You cannot equip this item!" << RESET << endl;
+            cout << T_YELLOW << "[System] You cannot equip this item!" << T_RESET << endl;
             return; 
     }
 
@@ -114,13 +196,13 @@ void Player::equipItemFromBag(int index) {
 void Player::attackTarget(Enemy &target) {
     if (!isAlive) 
     {
-        cout <<YELLOW << "[Player] "<<CYAN << name << " is dead and cannot attack." <<RESET<<  endl;
+        cout <<T_YELLOW << "[Player] "<<T_CYAN << name << " is dead and cannot attack." <<T_RESET<<  endl;
         return;
     }
 
     if (!target.checkAlive()) 
     {
-        cout <<YELLOW << "[System] " << target.getName() << " is already dead! You can't attack it anymore." <<RESET<< endl;
+        cout <<T_YELLOW << "[System] " << target.getName() << " is already dead! You can't attack it anymore." <<T_RESET<< endl;
         return; 
     }
    
@@ -132,11 +214,11 @@ void Player::attackTarget(Enemy &target) {
     if (critRoll < (10 + totalLuck)) 
     {
         currentDamage *= 2; 
-        cout <<RED<< "!!! CRITICAL HIT !!! "<<RESET ;
+        cout <<T_RED<< "!!! CRITICAL HIT !!! "<<T_RESET ;
     }
 
-    cout <<YELLOW << "[Player] " <<CYAN<< name << " attacks " << target.getName() ;
-    cout << " for " <<RED<<  currentDamage << " damage!" <<RESET<< endl;
+    cout <<T_YELLOW << "[Player] " <<T_CYAN<< name << " attacks " << target.getName() ;
+    cout << " for " <<T_RED<<  currentDamage << " damage!" <<T_RESET<< endl;
     
     target.takeDamage(currentDamage);
 }
@@ -193,11 +275,11 @@ void Player::gainExperience(int xp) {
 
 
 void Player::printPlayerStats() {
-    cout <<YELLOW<<  "\n=== Player Stats ===" << endl;
-    cout <<CYAN<< "Name" <<YELLOW <<": "<<CYAN<< name ;
-    cout <<YELLOW << " |" << CYAN << " Level"  <<YELLOW << ": " <<CYAN<< level ;
-    cout <<YELLOW << " |" << GREEN << " XP" <<YELLOW << ": "  <<GREEN<< experience <<YELLOW<< "/" <<GREEN<< experienceToNextLevel << endl;
+    cout <<T_YELLOW<<  "\n=== Player Stats ===" << endl;
+    cout <<T_CYAN<< "Name" <<T_YELLOW <<": "<<T_CYAN<< name ;
+    cout <<T_YELLOW << " |" << T_CYAN << " Level"  <<T_YELLOW << ": " <<T_CYAN<< level ;
+    cout <<T_YELLOW << " |" << T_GREEN << " XP" <<T_YELLOW << ": "  <<T_GREEN<< experience <<T_YELLOW<< "/" <<T_GREEN<< experienceToNextLevel << endl;
 
-    cout << "Health" <<YELLOW << ": " <<GREEN<< currentHealth <<YELLOW<< "/" <<GREEN<< maxHealth ;
-    cout <<YELLOW << " |" << RED << " Attack Power" <<YELLOW << ": " <<RED<< attackPower <<RESET<< endl;
+    cout << "Health" <<T_YELLOW << ": " <<T_GREEN<< currentHealth <<T_YELLOW<< "/" <<T_GREEN<< maxHealth ;
+    cout <<T_YELLOW << " |" << T_RED << " Attack Power" <<T_YELLOW << ": " <<T_RED<< attackPower <<T_RESET<< endl;
 }

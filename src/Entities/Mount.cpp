@@ -31,7 +31,7 @@ void Mount::rest(float amount)
     if (currentStamina > maxStamina) 
     {
         currentStamina = maxStamina;
-        cout << YELLOW << "[Mount] " << GREEN << name << " rested/ate. current stamina: ";
-        cout  << currentStamina << YELLOW << "/" << GREEN << maxStamina << RESET << endl;
+        cout << T_YELLOW << "[Mount] " << T_GREEN << name << " rested/ate. current stamina: ";
+        cout  << currentStamina << T_YELLOW << "/" << T_GREEN << maxStamina << T_RESET << endl;
     }
 }

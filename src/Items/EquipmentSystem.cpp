@@ -14,7 +14,7 @@ EquipmentSystem::EquipmentSystem() {
 Weapon* EquipmentSystem::equipWeapon(Weapon* newWeapon) {
     Weapon* oldWeapon = equippedWeapon; // نحفظ السيف القديم إذا موجود
     equippedWeapon = newWeapon;         // نلبس السيف الجديد
-    cout << GREEN << "[System] Equipped Weapon: " << newWeapon->getName() << RESET << endl;
+    cout << T_GREEN << "[System] Equipped Weapon: " << newWeapon->getName() << T_RESET << endl;
     return oldWeapon; // نرجع القديم حتى النظام يرجعه للحقيبة
 }
 
@@ -22,7 +22,7 @@ Weapon* EquipmentSystem::equipWeapon(Weapon* newWeapon) {
 Armor* EquipmentSystem::equipArmor(Armor* newArmor) {
     Armor* oldArmor = equippedArmor;
     equippedArmor = newArmor;
-    cout << GREEN << "[System] Equipped Armor: " << newArmor->getName() << RESET << endl;
+    cout << T_GREEN << "[System] Equipped Armor: " << newArmor->getName() << T_RESET << endl;
     return oldArmor;
 }
 
@@ -30,7 +30,7 @@ Armor* EquipmentSystem::equipArmor(Armor* newArmor) {
 Talisman* EquipmentSystem::equipTalisman(Talisman* newTalisman) {
     Talisman* oldTalisman = equippedTalisman;
     equippedTalisman = newTalisman;
-    cout << GREEN << "[System] Equipped Talisman: " << newTalisman->getName() << RESET << endl;
+    cout << T_GREEN << "[System] Equipped Talisman: " << newTalisman->getName() << T_RESET << endl;
     return oldTalisman;
 }
 
@@ -42,7 +42,7 @@ Talisman* EquipmentSystem::equipTalisman(Talisman* newTalisman) {
 Weapon* EquipmentSystem::unequipWeapon() {
     Weapon* temp = equippedWeapon;
     equippedWeapon = nullptr; // نفرغ الخانة
-    if(temp) cout << YELLOW << "[System] Unequipped " << temp->getName() << RESET << endl;
+    if(temp) cout << T_YELLOW << "[System] Unequipped " << temp->getName() << T_RESET << endl;
     return temp;
 }
 
@@ -50,7 +50,7 @@ Weapon* EquipmentSystem::unequipWeapon() {
 Armor* EquipmentSystem::unequipArmor() {
     Armor* temp = equippedArmor;
     equippedArmor = nullptr;
-    if(temp) cout << YELLOW << "[System] Unequipped " << temp->getName() << RESET << endl;
+    if(temp) cout << T_YELLOW << "[System] Unequipped " << temp->getName() << T_RESET << endl;
     return temp;
 }
 
@@ -58,7 +58,7 @@ Armor* EquipmentSystem::unequipArmor() {
 Talisman* EquipmentSystem::unequipTalisman() {
     Talisman* temp = equippedTalisman;
     equippedTalisman = nullptr;
-    if(temp) cout << YELLOW << "[System] Unequipped " << temp->getName() << RESET << endl;
+    if(temp) cout << T_YELLOW << "[System] Unequipped " << temp->getName() << T_RESET << endl;
     return temp;
 }
 
@@ -91,15 +91,15 @@ void EquipmentSystem::showEquipment() {
     cout << "\n=== Equipped Gear ===" << endl;
     
     cout << "Weapon: ";
-    if (equippedWeapon) cout << CYAN << equippedWeapon->getName() << " (+" << equippedWeapon->getDamage() << " DMG)" << RESET << endl;
+    if (equippedWeapon) cout << T_CYAN << equippedWeapon->getName() << " (+" << equippedWeapon->getDamage() << " DMG)" << T_RESET << endl;
     else cout << "None" << endl;
 
     cout << "Armor:  ";
-    if (equippedArmor) cout << CYAN << equippedArmor->getName() << " (+" << equippedArmor->getDefense() << " DEF)" << RESET << endl;
+    if (equippedArmor) cout << T_CYAN << equippedArmor->getName() << " (+" << equippedArmor->getDefense() << " DEF)" << T_RESET << endl;
     else cout << "None" << endl;
 
     cout << "Charm:  ";
-    if (equippedTalisman) cout << CYAN << equippedTalisman->getName() << " (+" << equippedTalisman->getLuckBoost() << "% LCK)" << RESET << endl;
+    if (equippedTalisman) cout << T_CYAN << equippedTalisman->getName() << " (+" << equippedTalisman->getLuckBoost() << "% LCK)" << T_RESET << endl;
     else cout << "None" << endl;
     
     cout << "=====================" << endl;

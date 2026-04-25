@@ -6,14 +6,16 @@
 
 using namespace std;
 
-Player createPlayer() {
-    cout << YELLOW << "\n=========================================\n" << RESET;
-    cout << CYAN << "       Welcome to YOUR Game Engine!      \n" << RESET;
-    cout << YELLOW << "=========================================\n" << RESET;
+Player createPlayer(float posX, float posY) {
+    cout << T_YELLOW << "\n=========================================\n" << T_RESET;
+    cout << T_CYAN << "       Welcome to YOUR Game Engine!      \n" << T_RESET;
+    cout << T_YELLOW << "=========================================\n" << T_RESET;
     string playerName;
-    cout << CYAN << "Enter your Hero's name : " << RESET;
+    cout << T_CYAN << "Enter your Hero's name : " << T_RESET;
     cin >> playerName;
 
+    float PositionX = posX;
+    float PositionY = posY;
     int initialHP = 100;
     int initialAtk = 25;
     int initialLuck = 0;
@@ -32,7 +34,7 @@ Player createPlayer() {
         default: cout << "No gift chosen.\n"; break;
     }
 
-    return Player (1, playerName, 0, 0, 5, 5, initialHP, initialAtk, 5, initialLuck, initialPotions);
+    return Player (1, playerName, PositionX, PositionY, 5, 5, initialHP, initialAtk, 5, initialLuck, initialPotions);
 }
 
 vector<Enemy> createEnemies() {

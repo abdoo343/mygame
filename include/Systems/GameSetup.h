@@ -5,7 +5,7 @@
 #include <vector>
 
 
-Player createPlayer();
+Player createPlayer(float posX, float posY);
 
 // دالة لتهيئة الأعداء وإرجاعهم كمصفوفة ذكية (Vector)
 std::vector<Enemy> createEnemies();

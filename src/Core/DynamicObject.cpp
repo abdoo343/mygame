@@ -15,7 +15,7 @@ void DynamicObject::Update() {
     position.y += velocity.y;
 
     //نطبع الموقع الجديد (مستقبلاً بالـ Raylib بس نمسح هذا السطر وتصير اللعبة رسومية)
-     cout << YELLOW << "[system] " << CYAN << name << " moved to new location: ("  << YELLOW << position.x << RESET << "," << YELLOW << position.y << CYAN << ")" << RESET << endl;
+     cout << T_YELLOW << "[system] " << T_CYAN << name << " moved to new location: ("  << T_YELLOW << position.x << T_RESET << "," << T_YELLOW << position.y << T_CYAN << ")" << T_RESET << endl;
 }
 
 void DynamicObject::setVelocity(float newspeedX, float newspeedY) {

@@ -1,6 +1,8 @@
 #pragma once
 #include "raylib.h"
 
+struct Tilemap;  // forward declaration — full include lives in PlayerEntity.cpp
+
 // What the player is physically doing right now
 enum class PlayerAction {
     IDLE,
@@ -65,6 +67,6 @@ struct PlayerEntity {
     bool receiveHit();
     void handleInput();
     void applyPhysics(float dt);
-    void resolveCollision(const Rectangle& platform);
+    void collideWithMap(float dt, const Tilemap& map);  // axis-separated tile collision
     void draw() const;
 };

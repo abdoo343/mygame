@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""Generate Ashen Depths level files with exact tile widths.
+
+Edit the LEVELS data below and re-run:  python3 tools/gen_levels.py
+Legend: '#' solid, '.' empty, 'P' player spawn, 'E' enemy spawn.
+"""
+import os
+
+W, H = 50, 18           # tiles
+GROUND_ROWS = 3         # solid rows at the bottom
+
+def build(platforms, player, enemies):
+    grid = [['.' for _ in range(W)] for _ in range(H)]
+    # ceiling + side walls
+    for x in range(W):
+        grid[0][x] = '#'
+    for y in range(H):
+        grid[y][0] = '#'
+        grid[y][W - 1] = '#'
+    # ground
+    for y in range(H - GROUND_ROWS, H):
+        for x in range(W):
+            grid[y][x] = '#'
+    # platforms: (row, col_start, col_end_inclusive)
+    for (r, c0, c1) in platforms:
+        for x in range(c0, c1 + 1):
+            grid[r][x] = '#'
+    # spawns
+    pr, pc = player
+    grid[pr][pc] = 'P'
+    for (er, ec) in enemies:
+        grid[er][ec] = 'E'
+    return "\n".join("".join(row) for row in grid) + "\n"
+
+LEVELS = {
+    "surface.txt": build(
+        platforms=[(7, 42, 46), (8, 22, 26), (9, 20, 25),
+                   (10, 36, 41), (11, 12, 16), (12, 28, 32), (13, 4, 8)],
+        player=(13, 2),
+        enemies=[(14, 30)],
+    ),
+    "corrupted.txt": build(
+        platforms=[(6, 30, 34), (8, 24, 28), (9, 40, 44),
+                   (10, 14, 18), (11, 32, 37), (12, 6, 9)],
+        player=(13, 2),
+        enemies=[(14, 24)],
+    ),
+}
+
+out_dir = os.path.join(os.path.dirname(__file__), "..", "assets", "levels")
+os.makedirs(out_dir, exist_ok=True)
+for name, text in LEVELS.items():
+    with open(os.path.join(out_dir, name), "w") as f:
+        f.write(text)
+    print(f"wrote {name}: {text.count(chr(10))} rows x {W} cols")

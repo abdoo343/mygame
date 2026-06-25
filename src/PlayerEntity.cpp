@@ -1,4 +1,5 @@
 #include "PlayerEntity.h"
+#include "Tilemap.h"
 #include <cmath>
 
 Rectangle PlayerEntity::getRect() const {
@@ -100,42 +101,79 @@ void PlayerEntity::applyPhysics(float dt) {
         if (velocity.y > 0.0f && action != PlayerAction::ATTACKING && action != PlayerAction::PARRYING)
             action = PlayerAction::FALLING;
     }
-
-    position.x += velocity.x * dt;
-    position.y += velocity.y * dt;
-
-    onGround = false;
+    // NOTE: position movement + onGround reset now happen in collideWithMap()
 }
 
-void PlayerEntity::resolveCollision(const Rectangle& plat) {
-    Rectangle pr = getRect();
-    if (!CheckCollisionRecs(pr, plat)) return;
+// Treat horizontal out-of-bounds as solid walls so the player can't leave the
+// map sideways; vertical out-of-bounds stays open (pits handled later).
+static bool blocks(const Tilemap& map, int tx, int ty) {
+    if (tx < 0 || tx >= map.width) return true;
+    return map.isSolid(tx, ty);
+}
 
-    float overlapTop   = (pr.y + pr.height) - plat.y;
-    float overlapBot   = (plat.y + plat.height) - pr.y;
-    float overlapLeft  = (pr.x + pr.width)  - plat.x;
-    float overlapRight = (plat.x + plat.width) - pr.x;
+// Move along one axis, then push the player out of any solid tile it overlaps.
+// Resolving X and Y separately avoids the "snag on tile seams" bug that a
+// single combined min-overlap pass produces on flat tiled floors.
+void PlayerEntity::collideWithMap(float dt, const Tilemap& map) {
+    const float ts = map.tileSize;
+    onGround = false;
 
-    float minY = fminf(overlapTop, overlapBot);
-    float minX = fminf(overlapLeft, overlapRight);
+    // ---- Horizontal ----
+    position.x += velocity.x * dt;
+    {
+        Rectangle pr = getRect();
+        int minTx = (int)floorf(pr.x / ts);
+        int maxTx = (int)floorf((pr.x + pr.width)  / ts);
+        int minTy = (int)floorf(pr.y / ts);
+        int maxTy = (int)floorf((pr.y + pr.height) / ts);
+        for (int ty = minTy; ty <= maxTy; ty++)
+            for (int tx = minTx; tx <= maxTx; tx++) {
+                if (!blocks(map, tx, ty)) continue;
+                Rectangle t = map.tileRect(tx, ty);
+                if (!CheckCollisionRecs(pr, t)) continue;
+                if      (velocity.x > 0.0f) position.x = t.x - width;
+                else if (velocity.x < 0.0f) position.x = t.x + t.width;
+                velocity.x = 0.0f;
+                pr = getRect();
+            }
+    }
 
-    if (minY <= minX) {
-        if (overlapTop < overlapBot) {
-            position.y = plat.y - height;
-            velocity.y = 0.0f;
-            onGround   = true;
-            if (action == PlayerAction::FALLING || action == PlayerAction::JUMPING)
-                action = (velocity.x != 0.0f) ? PlayerAction::RUNNING : PlayerAction::IDLE;
-        } else {
-            position.y = plat.y + plat.height;
-            velocity.y = 0.0f;
-        }
-    } else {
-        if (overlapLeft < overlapRight)
-            position.x = plat.x - width;
-        else
-            position.x = plat.x + plat.width;
-        velocity.x = 0.0f;
+    // ---- Vertical ----
+    position.y += velocity.y * dt;
+    {
+        Rectangle pr = getRect();
+        int minTx = (int)floorf(pr.x / ts);
+        int maxTx = (int)floorf((pr.x + pr.width)  / ts);
+        int minTy = (int)floorf(pr.y / ts);
+        int maxTy = (int)floorf((pr.y + pr.height) / ts);
+        for (int ty = minTy; ty <= maxTy; ty++)
+            for (int tx = minTx; tx <= maxTx; tx++) {
+                if (!blocks(map, tx, ty)) continue;
+                Rectangle t = map.tileRect(tx, ty);
+                if (!CheckCollisionRecs(pr, t)) continue;
+                if (velocity.y > 0.0f) {          // falling -> land on top
+                    position.y = t.y - height;
+                    velocity.y = 0.0f;
+                    onGround   = true;
+                    if (action == PlayerAction::FALLING || action == PlayerAction::JUMPING)
+                        action = (velocity.x != 0.0f) ? PlayerAction::RUNNING : PlayerAction::IDLE;
+                } else if (velocity.y < 0.0f) {   // rising -> hit ceiling
+                    position.y = t.y + t.height;
+                    velocity.y = 0.0f;
+                }
+                pr = getRect();
+            }
+    }
+
+    // Ground probe: a player resting flush on a tile top does not "overlap" it
+    // (touching edges don't count as a collision), so probe 1px below the feet
+    // to keep onGround stable instead of flickering off every other frame.
+    if (!onGround && velocity.y >= 0.0f) {
+        int   ty = (int)floorf((position.y + height + 1.0f) / ts);
+        int   x0 = (int)floorf((position.x + 2.0f)          / ts);
+        int   x1 = (int)floorf((position.x + width - 2.0f)  / ts);
+        for (int tx = x0; tx <= x1; tx++)
+            if (blocks(map, tx, ty)) { onGround = true; break; }
     }
 }
 

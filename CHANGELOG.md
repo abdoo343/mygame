@@ -1,5 +1,33 @@
 # Changelog — Ashen Depths
 
+## [F3 — Tilemap & Level Rendering] — 2026-06-25
+### Added
+- **Tile-based levels** loaded from editable text files (`assets/levels/*.txt`)
+  - `#` solid, `.` empty, `P` player spawn, `E` enemy spawn
+- Two real handcrafted levels: **Surface** and **Corrupted Depths** (50×18 tiles each)
+- Levels are wider than the screen — the world now **scrolls** as you explore
+- **Camera clamping**: the view never slides past the edges of the level
+- `tools/gen_levels.py` to regenerate levels with exact tile widths
+### Changed
+- Player collision rewritten to **axis-separated tile resolution** (X then Y) — removes the snag/catch on tiled floors for a much smoother run
+- Spawns (player + enemy) are now driven by markers in the level file, not hardcoded
+- Theme toggle (T) now swaps the entire level, not just colors
+### Fixed
+- Player no longer slowly sinks through the floor when resting (ground-probe stabilises `onGround`)
+- Tile rendering is **culled** to the camera view for performance on large maps
+
+---
+
+## [F2 — Nail Attack & Parry] — 2026-06-25
+### Added
+- **Nail attack** (Z/J): 0.20s active hitbox with a slash-arc visual and 0.40s cooldown
+- **Parry** (X/K): 0.15s window that deflects an incoming hit and stuns the attacker
+- **Enemy dummy** test target (5 HP) that telegraphs its attack with a red flash
+- Parry success stuns the dummy 1.5s and shows a *PARRIED!* callout
+- Damage flash on the player; **GAME OVER** screen with ENTER-to-retry
+
+---
+
 ## [F1.1 — Jump Feel Overhaul] — 2026-06-25
 ### Changed
 - Jump now has **variable height**: tap for a short hop, hold for a full leap to reach high platforms

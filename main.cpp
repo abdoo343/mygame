@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "GameState.h"
 #include "PlayerEntity.h"
+#include "Tilemap.h"
 
 #include <vector>
 #include <cstdlib>
@@ -50,28 +51,6 @@ static const ThemePalette THEME_PALETTES[] = {
     },
 };
 
-// ── Test level platforms ──────────────────────────────────────────────────────
-// In a later phase these will be loaded from a tilemap.
-// We define two sets to demo the WorldTheme switch.
-static const std::vector<Rectangle> SURFACE_PLATFORMS = {
-    {-200, 620, 1680, 80},   // wide ground
-    {150,  490, 200,  20},
-    {450,  400, 180,  20},
-    {720,  470, 220,  20},
-    {50,   330, 140,  20},
-    {900,  350, 160,  20},
-};
-
-static const std::vector<Rectangle> CORRUPTED_PLATFORMS = {
-    {-200, 620, 1680, 80},
-    {100,  510, 160,  20},
-    {360,  420, 140,  20},
-    {600,  350, 180,  20},
-    {820,  430, 200,  20},
-    {200,  280, 120,  20},
-    {700,  260, 120,  20},
-};
-
 // ── Drawing helpers ───────────────────────────────────────────────────────────
 
 // Vertical gradient sky using horizontal strips
@@ -100,13 +79,6 @@ static void drawCorruptionParticles(float time) {
     }
 }
 
-static void drawPlatforms(const std::vector<Rectangle>& plats,
-                          const ThemePalette& pal) {
-    for (const Rectangle& p : plats) {
-        DrawRectangleRec(p, pal.platformFill);
-        DrawRectangleLinesEx(p, 2.0f, pal.platformEdge);
-    }
-}
 
 // HP mask row at top-left
 static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
@@ -225,12 +197,31 @@ int main() {
     bool running = true;
 
     PlayerEntity player;
-    player.position = {220.0f, 530.0f};
-
-    EnemyDummy dummy;
+    EnemyDummy   dummy;
     float parryFlashTimer = 0.0f;
 
-    // Camera centered on player
+    // Load levels (fall back to a flat default if a file is missing)
+    Tilemap surfaceMap, corruptedMap;
+    if (!surfaceMap.loadFromFile("assets/levels/surface.txt"))     surfaceMap.loadDefault();
+    if (!corruptedMap.loadFromFile("assets/levels/corrupted.txt")) corruptedMap.loadDefault();
+    Tilemap* map = &surfaceMap;
+
+    // Place player + dummy at the active map's spawn markers
+    auto spawnInto = [&](Tilemap* m) {
+        player.position = m->playerSpawn;
+        player.velocity = {0.0f, 0.0f};
+        player.onGround = false;
+        dummy = EnemyDummy();
+        if (!m->enemySpawns.empty()) {
+            dummy.x = m->enemySpawns[0].x;
+            dummy.y = m->enemySpawns[0].y - dummy.h;  // rest on the ground tile
+        } else {
+            dummy.hp = 0;                              // no enemy in this level
+        }
+    };
+    spawnInto(map);
+
+    // Camera centered on player, clamped to level bounds
     Camera2D cam = {};
     cam.zoom   = 1.0f;
     cam.offset = {SCREEN_W / 2.0f, SCREEN_H / 2.0f};
@@ -242,34 +233,30 @@ int main() {
         float dt = GetFrameTime();
         gameTime += dt;
 
-        const std::vector<Rectangle>& platforms =
-            (worldTheme == WorldTheme::SURFACE) ? SURFACE_PLATFORMS
-                                                : CORRUPTED_PLATFORMS;
         const ThemePalette& pal = THEME_PALETTES[(int)worldTheme];
 
         // ── UPDATE ────────────────────────────────────────────────────────────
         if (gameState == GameState::PLAYING) {
             player.handleInput();
             player.applyPhysics(dt);
+            player.collideWithMap(dt, *map);
 
-            for (const Rectangle& p : platforms)
-                player.resolveCollision(p);
+            // Camera tracks player center, clamped so we never show past the map
+            float halfW = SCREEN_W * 0.5f, halfH = SCREEN_H * 0.5f;
+            float cx = player.position.x + player.width  * 0.5f;
+            float cy = player.position.y + player.height * 0.5f;
+            float maxX = fmaxf(halfW, map->pixelWidth()  - halfW);
+            float maxY = fmaxf(halfH, map->pixelHeight() - halfH);
+            cam.target = { fminf(fmaxf(cx, halfW), maxX),
+                           fminf(fmaxf(cy, halfH), maxY) };
 
-            // Camera smoothly tracks player center
-            cam.target = {
-                player.position.x + player.width  * 0.5f,
-                player.position.y + player.height * 0.5f
-            };
-
-            // T key swaps theme
+            // T key swaps theme + level
             if (IsKeyPressed(KEY_T)) {
                 worldTheme = (worldTheme == WorldTheme::SURFACE)
                              ? WorldTheme::CORRUPTED
                              : WorldTheme::SURFACE;
-                player.position  = {220.0f, 530.0f};
-                player.velocity  = {0.0f, 0.0f};
-                player.onGround  = false;
-                dummy = EnemyDummy();
+                map = (worldTheme == WorldTheme::SURFACE) ? &surfaceMap : &corruptedMap;
+                spawnInto(map);
             }
 
             // Dummy update
@@ -309,11 +296,11 @@ int main() {
         }
         else if (gameState == GameState::GAME_OVER) {
             if (IsKeyPressed(KEY_ENTER)) {
-                player       = PlayerEntity();
-                player.position = {220.0f, 530.0f};
-                dummy        = EnemyDummy();
-                worldTheme   = WorldTheme::SURFACE;
-                gameState    = GameState::PLAYING;
+                player     = PlayerEntity();
+                worldTheme = WorldTheme::SURFACE;
+                map        = &surfaceMap;
+                spawnInto(map);
+                gameState  = GameState::PLAYING;
             }
         }
 
@@ -331,7 +318,7 @@ int main() {
                 drawCorruptionParticles(gameTime);
 
             BeginMode2D(cam);
-                drawPlatforms(platforms, pal);
+                map->draw(pal.platformFill, pal.platformEdge, cam.target, SCREEN_W, SCREEN_H);
                 drawDummy(dummy);
                 player.draw();
             EndMode2D();

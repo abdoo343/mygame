@@ -11,9 +11,9 @@ SOURCES = main.cpp $(wildcard $(SRC_DIR)/*.cpp)
 # مكتبات الرسوميات الخاصة بـ Raylib لنظام لينكس
 LIBS = -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 
-# امر البناء 
+# امر البناء
 all:
-	g++ $(SOURCES) -I$(INC_DIR) -o $(TARGET) $(LIBS)
+	g++ -std=c++17 -Wall $(SOURCES) -I$(INC_DIR) -o $(TARGET) $(LIBS)
 
 # امر التشغيل
 run: all

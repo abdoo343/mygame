@@ -9,29 +9,46 @@ void PlayerEntity::handleInput() {
     velocity.x = 0.0f;
 
     if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) {
-        velocity.x   = -moveSpeed;
-        facingRight  = false;
+        velocity.x  = -moveSpeed;
+        facingRight = false;
         if (onGround) action = PlayerAction::RUNNING;
     }
     if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) {
-        velocity.x   = moveSpeed;
-        facingRight  = true;
+        velocity.x  = moveSpeed;
+        facingRight = true;
         if (onGround) action = PlayerAction::RUNNING;
     }
-
     if (velocity.x == 0.0f && onGround)
         action = PlayerAction::IDLE;
 
-    // Jump — only from ground
-    if ((IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP)) && onGround) {
-        velocity.y = jumpForce;
-        onGround   = false;
-        action     = PlayerAction::JUMPING;
+    // Jump buffer: record intent even while airborne
+    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP))
+        jumpBufTimer = jumpBuffer;
+
+    // Jump: honour buffer + coyote window
+    bool canJump = onGround || coyoteTimer > 0.0f;
+    if (canJump && jumpBufTimer > 0.0f) {
+        velocity.y   = jumpForce;
+        onGround     = false;
+        coyoteTimer  = 0.0f;
+        jumpBufTimer = 0.0f;
+        action       = PlayerAction::JUMPING;
     }
+
+    // Variable jump height: cut upward velocity when key released early
+    bool jumpHeld = IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_W) || IsKeyDown(KEY_UP);
+    if (!jumpHeld && velocity.y < -400.0f)
+        velocity.y *= 0.80f;
 }
 
 void PlayerEntity::applyPhysics(float dt) {
-    // Gravity pulls down when airborne
+    // Coyote window: refresh while grounded, count down when airborne
+    if (onGround) coyoteTimer = coyoteTime;
+    else          coyoteTimer -= dt;
+
+    // Jump buffer countdown
+    if (jumpBufTimer > 0.0f) jumpBufTimer -= dt;
+
     if (!onGround) {
         velocity.y += gravity * dt;
         if (velocity.y > 0.0f)
@@ -41,7 +58,7 @@ void PlayerEntity::applyPhysics(float dt) {
     position.x += velocity.x * dt;
     position.y += velocity.y * dt;
 
-    // Reset each frame; collision checks below set it back to true
+    // Reset each frame; resolveCollision sets back to true when landing
     onGround = false;
 }
 

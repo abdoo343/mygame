@@ -21,14 +21,20 @@ struct PlayerEntity {
     float width      = 32.0f;
     float height     = 48.0f;
 
-    float moveSpeed  = 285.0f;
-    float jumpForce  = -640.0f;
-    float gravity    = 1450.0f;
+    float moveSpeed  = 320.0f;
+    float jumpForce  = -1200.0f;
+    float gravity    = 2400.0f;
 
     // --- State ---
     bool onGround    = false;
     bool facingRight = true;
     PlayerAction action = PlayerAction::IDLE;
+
+    // --- Jump feel ---
+    float coyoteTime   = 0.12f;   // grace window after walking off edge
+    float coyoteTimer  = 0.0f;
+    float jumpBuffer   = 0.12f;   // buffer: jump queued just before landing
+    float jumpBufTimer = 0.0f;
 
     // --- HP Masks (Hollow Knight style, 4 masks) ---
     int maxMasks     = 4;

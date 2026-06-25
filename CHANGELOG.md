@@ -1,5 +1,20 @@
 # Changelog — Ashen Depths
 
+## [Polish Pass — Feel, Physics & Robustness] — 2026-06-25
+A focused review-and-polish sweep over everything added so far (no new features).
+### Fixed
+- **Collision tunneling**: fast jumps/falls (or a frame spike) could pass through thin floors/ceilings. Movement is now sub-stepped (never more than half a tile per step) and `dt` is clamped — applied to **both** the player and the enemy
+- **Seam snagging**: running along a tiled floor or hugging a wall no longer catches on the seam between tiles (perpendicular collision edges are inset slightly)
+- **Enemy attacking/seeing through walls**: the enemy now needs a clear line of sight to spot, chase, or swing — no more hits through solid tile
+- **Enemy patrol jitter**: an enemy boxed in by walls on both sides stops instead of flip-flopping every frame
+- **Level loading robustness**: trailing whitespace no longer inflates map width; blank lines are skipped; a misplaced enemy marker stays put instead of dropping off-map
+### Changed
+- **Snappier fall**: gravity is heavier on the way down — the jump arc feels intentional, not floaty (jump height unchanged)
+- **Tighter attacks**: nail cooldown 0.40s → 0.32s for smoother combo chaining; facing direction now locks for the duration of a swing so the hitbox can't whip around mid-attack
+- **Cleaner tiles**: solid masses are now outlined on all exposed faces, not just the top
+
+---
+
 ## [F4 — Enemy AI] — 2026-06-25
 ### Added
 - **`EnemyEntity`** — the stationary dummy is now a living enemy with a state machine: `PATROL → CHASE → WINDUP → STRIKE`, plus `STUNNED` and `DEAD`

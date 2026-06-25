@@ -25,8 +25,14 @@ bool Tilemap::loadFromFile(const std::string& path) {
     std::string line;
     size_t maxW = 0;
     while (std::getline(f, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();  // strip CRLF
-        if (line.empty()) continue;
+        // Strip any trailing whitespace (CRLF on Windows files, stray spaces).
+        // Trailing blanks would otherwise inflate the map width with phantom
+        // empty columns, so drop them before measuring the row.
+        while (!line.empty() &&
+               (line.back() == '\r' || line.back() == '\n' ||
+                line.back() == ' '  || line.back() == '\t'))
+            line.pop_back();
+        if (line.empty()) continue;  // skip blank / whitespace-only lines
         maxW = std::max(maxW, line.size());
         rows.push_back(line);
     }
@@ -62,7 +68,9 @@ bool Tilemap::loadFromFile(const std::string& path) {
     for (Vector2& e : enemySpawns) {
         int tx = (int)e.x;
         int startTy = (int)e.y;
-        float groundTop = pixelHeight();    // default: bottom of map
+        // Fallback if nothing solid is below: rest on the authored row instead
+        // of dropping to the map floor, so a mis-authored 'E' stays in place.
+        float groundTop = startTy * tileSize;
         for (int ty = startTy; ty < height; ty++) {
             if (isSolid(tx, ty)) { groundTop = ty * tileSize; break; }
         }
@@ -98,14 +106,21 @@ void Tilemap::draw(Color fill, Color edge, Vector2 camTarget,
     if (maxX > width  - 1) maxX = width  - 1;
     if (maxY > height - 1) maxY = height - 1;
 
+    const int   ts = (int)tileSize;
+    const int   t  = 3;             // highlight thickness in pixels
     for (int ty = minY; ty <= maxY; ty++) {
         for (int tx = minX; tx <= maxX; tx++) {
             if (!isSolid(tx, ty)) continue;
             Rectangle r = tileRect(tx, ty);
+            int rx = (int)r.x, ry = (int)r.y;
             DrawRectangleRec(r, fill);
-            // Edge highlight only on faces exposed to empty space (cleaner look)
-            if (!isSolid(tx, ty - 1))
-                DrawRectangle((int)r.x, (int)r.y, (int)tileSize, 3, edge);
+            // Highlight only the faces exposed to empty space, one thin strip
+            // each, so a solid mass shows a clean outline (cheap: at most four
+            // DrawRectangle calls per tile, skipped where a neighbour is solid).
+            if (!isSolid(tx, ty - 1)) DrawRectangle(rx,            ry,            ts, t,  edge);  // top
+            if (!isSolid(tx, ty + 1)) DrawRectangle(rx,            ry + ts - t,   ts, t,  edge);  // bottom
+            if (!isSolid(tx - 1, ty)) DrawRectangle(rx,            ry,            t,  ts, edge);  // left
+            if (!isSolid(tx + 1, ty)) DrawRectangle(rx + ts - t,   ry,            t,  ts, edge);  // right
         }
     }
 }

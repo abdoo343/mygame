@@ -47,7 +47,7 @@ struct PlayerEntity {
     // --- Attack ---
     float attackDuration      = 0.20f;
     float attackTimer         = 0.0f;
-    float attackCooldown      = 0.40f;
+    float attackCooldown      = 0.32f;   // snappier nail combo chaining (was 0.40)
     float attackCooldownTimer = 0.0f;
     bool  attackHitLanded     = false;
 

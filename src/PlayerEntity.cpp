@@ -23,15 +23,19 @@ bool PlayerEntity::receiveHit() {
 void PlayerEntity::handleInput() {
     velocity.x = 0.0f;
 
+    // Facing is locked while a swing is live so the hitbox can't whip around
+    // mid-attack (you commit to the direction you started the nail in).
+    bool canFlip = !isAttacking();
+
     if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) {
         velocity.x  = -moveSpeed;
-        facingRight = false;
+        if (canFlip) facingRight = false;
         if (onGround && !isAttacking() && !isParrying())
             action = PlayerAction::RUNNING;
     }
     if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) {
         velocity.x  = moveSpeed;
-        facingRight = true;
+        if (canFlip) facingRight = true;
         if (onGround && !isAttacking() && !isParrying())
             action = PlayerAction::RUNNING;
     }
@@ -97,7 +101,10 @@ void PlayerEntity::applyPhysics(float dt) {
     if (parryTimer  <= 0.0f && action == PlayerAction::PARRYING)  action = restoreAction();
 
     if (!onGround) {
-        velocity.y += gravity * dt;
+        // Heavier gravity on the way down makes the arc feel snappy and
+        // intentional instead of floaty (a classic Hollow-Knight-style tweak).
+        float g = (velocity.y > 0.0f) ? gravity * 1.35f : gravity;
+        velocity.y += g * dt;
         if (velocity.y > 0.0f && action != PlayerAction::ATTACKING && action != PlayerAction::PARRYING)
             action = PlayerAction::FALLING;
     }
@@ -114,55 +121,80 @@ static bool blocks(const Tilemap& map, int tx, int ty) {
 // Move along one axis, then push the player out of any solid tile it overlaps.
 // Resolving X and Y separately avoids the "snag on tile seams" bug that a
 // single combined min-overlap pass produces on flat tiled floors.
+//
+// Two correctness guards baked in:
+//   * dt is clamped, and a fast move is split into sub-steps no larger than
+//     half a tile, so a high-speed jump/fall can't tunnel through a thin
+//     floor or ceiling between frames (only the post-move AABB is tested).
+//   * each axis sweep insets the *perpendicular* edges by SEAM_INSET, so a
+//     body resting flush on a floor (or pressed flat against a wall) doesn't
+//     catch the side of the very tile it is touching and stick on the seam.
 void PlayerEntity::collideWithMap(float dt, const Tilemap& map) {
     const float ts = map.tileSize;
+
+    // A frame spike (alt-tab, breakpoint) leaves a huge dt; cap it so physics
+    // stays sane instead of teleporting the player across the level.
+    if (dt > 0.05f) dt = 0.05f;
+
+    // Sub-step so no single move exceeds half a tile -> no tunneling.
+    float maxStep = ts * 0.5f;
+    float travel  = fmaxf(fabsf(velocity.x), fabsf(velocity.y)) * dt;
+    int   steps   = (int)ceilf(travel / maxStep);
+    if (steps < 1) steps = 1;
+    float sdt = dt / (float)steps;
+
     onGround = false;
+    const float SEAM_INSET = 2.0f;  // keep flush edges off neighbouring seams
 
-    // ---- Horizontal ----
-    position.x += velocity.x * dt;
-    {
-        Rectangle pr = getRect();
-        int minTx = (int)floorf(pr.x / ts);
-        int maxTx = (int)floorf((pr.x + pr.width)  / ts);
-        int minTy = (int)floorf(pr.y / ts);
-        int maxTy = (int)floorf((pr.y + pr.height) / ts);
-        for (int ty = minTy; ty <= maxTy; ty++)
-            for (int tx = minTx; tx <= maxTx; tx++) {
-                if (!blocks(map, tx, ty)) continue;
-                Rectangle t = map.tileRect(tx, ty);
-                if (!CheckCollisionRecs(pr, t)) continue;
-                if      (velocity.x > 0.0f) position.x = t.x - width;
-                else if (velocity.x < 0.0f) position.x = t.x + t.width;
-                velocity.x = 0.0f;
-                pr = getRect();
-            }
-    }
-
-    // ---- Vertical ----
-    position.y += velocity.y * dt;
-    {
-        Rectangle pr = getRect();
-        int minTx = (int)floorf(pr.x / ts);
-        int maxTx = (int)floorf((pr.x + pr.width)  / ts);
-        int minTy = (int)floorf(pr.y / ts);
-        int maxTy = (int)floorf((pr.y + pr.height) / ts);
-        for (int ty = minTy; ty <= maxTy; ty++)
-            for (int tx = minTx; tx <= maxTx; tx++) {
-                if (!blocks(map, tx, ty)) continue;
-                Rectangle t = map.tileRect(tx, ty);
-                if (!CheckCollisionRecs(pr, t)) continue;
-                if (velocity.y > 0.0f) {          // falling -> land on top
-                    position.y = t.y - height;
-                    velocity.y = 0.0f;
-                    onGround   = true;
-                    if (action == PlayerAction::FALLING || action == PlayerAction::JUMPING)
-                        action = (velocity.x != 0.0f) ? PlayerAction::RUNNING : PlayerAction::IDLE;
-                } else if (velocity.y < 0.0f) {   // rising -> hit ceiling
-                    position.y = t.y + t.height;
-                    velocity.y = 0.0f;
+    for (int s = 0; s < steps; s++) {
+        // ---- Horizontal ----
+        position.x += velocity.x * sdt;
+        {
+            Rectangle pr = getRect();
+            int minTx = (int)floorf(pr.x / ts);
+            int maxTx = (int)floorf((pr.x + pr.width)  / ts);
+            int minTy = (int)floorf((pr.y + SEAM_INSET)              / ts);
+            int maxTy = (int)floorf((pr.y + pr.height - SEAM_INSET)  / ts);
+            for (int ty = minTy; ty <= maxTy; ty++)
+                for (int tx = minTx; tx <= maxTx; tx++) {
+                    if (!blocks(map, tx, ty)) continue;
+                    Rectangle t = map.tileRect(tx, ty);
+                    if (!CheckCollisionRecs(pr, t)) continue;
+                    if      (velocity.x > 0.0f) position.x = t.x - width;
+                    else if (velocity.x < 0.0f) position.x = t.x + t.width;
+                    velocity.x = 0.0f;
+                    pr = getRect();
                 }
-                pr = getRect();
-            }
+        }
+
+        // ---- Vertical ----
+        position.y += velocity.y * sdt;
+        {
+            Rectangle pr = getRect();
+            int minTx = (int)floorf((pr.x + SEAM_INSET)             / ts);
+            int maxTx = (int)floorf((pr.x + pr.width - SEAM_INSET)  / ts);
+            int minTy = (int)floorf(pr.y / ts);
+            int maxTy = (int)floorf((pr.y + pr.height) / ts);
+            for (int ty = minTy; ty <= maxTy; ty++)
+                for (int tx = minTx; tx <= maxTx; tx++) {
+                    if (!blocks(map, tx, ty)) continue;
+                    Rectangle t = map.tileRect(tx, ty);
+                    if (!CheckCollisionRecs(pr, t)) continue;
+                    if (velocity.y > 0.0f) {          // falling -> land on top
+                        position.y = t.y - height;
+                        velocity.y = 0.0f;
+                        onGround   = true;
+                        if (action == PlayerAction::FALLING || action == PlayerAction::JUMPING)
+                            action = (velocity.x != 0.0f) ? PlayerAction::RUNNING : PlayerAction::IDLE;
+                    } else if (velocity.y < 0.0f) {   // rising -> hit ceiling
+                        position.y = t.y + t.height;
+                        velocity.y = 0.0f;
+                    }
+                    pr = getRect();
+                }
+        }
+
+        if (velocity.x == 0.0f && velocity.y == 0.0f) break;  // nothing left to move
     }
 
     // Ground probe: a player resting flush on a tile top does not "overlap" it
@@ -170,8 +202,8 @@ void PlayerEntity::collideWithMap(float dt, const Tilemap& map) {
     // to keep onGround stable instead of flickering off every other frame.
     if (!onGround && velocity.y >= 0.0f) {
         int   ty = (int)floorf((position.y + height + 1.0f) / ts);
-        int   x0 = (int)floorf((position.x + 2.0f)          / ts);
-        int   x1 = (int)floorf((position.x + width - 2.0f)  / ts);
+        int   x0 = (int)floorf((position.x + SEAM_INSET)         / ts);
+        int   x1 = (int)floorf((position.x + width - SEAM_INSET) / ts);
         for (int tx = x0; tx <= x1; tx++)
             if (blocks(map, tx, ty)) { onGround = true; break; }
     }

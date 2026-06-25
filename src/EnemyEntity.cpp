@@ -9,6 +9,21 @@ static bool blocks(const Tilemap& map, int tx, int ty) {
     return map.isSolid(tx, ty);
 }
 
+// Is there a solid tile somewhere on the straight line between two pixels at the
+// same row band? Used so the enemy never swings (or commits to a chase swing)
+// through a wall it can't actually reach across.
+static bool wallBetween(const Tilemap& map, float x0, float x1, float yTop, float yBot) {
+    const float ts = map.tileSize;
+    int txa = (int)floorf((x0 < x1 ? x0 : x1) / ts);
+    int txb = (int)floorf((x0 < x1 ? x1 : x0) / ts);
+    int ty0 = (int)floorf(yTop / ts);
+    int ty1 = (int)floorf(yBot / ts);
+    for (int tx = txa; tx <= txb; tx++)
+        for (int ty = ty0; ty <= ty1; ty++)
+            if (blocks(map, tx, ty)) return true;
+    return false;
+}
+
 Rectangle EnemyEntity::rect() const {
     return {position.x, position.y, width, height};
 }
@@ -86,17 +101,22 @@ void EnemyEntity::update(float dt, const Tilemap& map, Vector2 playerCenter) {
     float   dx   = playerCenter.x - c.x;
     float   dy   = playerCenter.y - c.y;
     float   dist = sqrtf(dx * dx + dy * dy);
-    bool    canSee = (dist <= detectRange) && (fabsf(dy) <= height * 2.0f);
+    // Line-of-sight: no spotting or chasing a player hidden behind a wall.
+    bool    blocked = wallBetween(map, c.x, playerCenter.x, c.y - 4.0f, c.y + 4.0f);
+    bool    canSee  = (dist <= detectRange) && (fabsf(dy) <= height * 2.0f) && !blocked;
 
     if (state == EnemyState::PATROL && canSee) {
         state      = EnemyState::CHASE;
         alertTimer = 0.6f;
-    } else if (state == EnemyState::CHASE && dist > loseRange) {
+    } else if (state == EnemyState::CHASE && (dist > loseRange || blocked)) {
         state = EnemyState::PATROL;
     }
 
     // --- In attack range: swing if ready, otherwise hold and face the player ---
-    if (state == EnemyState::CHASE && dist <= attackRange) {
+    // Only commit when the player is on a reachable, level-ish band and there's no
+    // wall in the swing path — otherwise the attack would whiff or hit through tile.
+    bool strikeable = (fabsf(dy) <= height * 0.75f) && !blocked;
+    if (state == EnemyState::CHASE && dist <= attackRange && strikeable) {
         facingRight = dx > 0.0f;
         if (cooldownTimer <= 0.0f) {
             state       = EnemyState::WINDUP;
@@ -111,25 +131,27 @@ void EnemyEntity::update(float dt, const Tilemap& map, Vector2 playerCenter) {
     if (state == EnemyState::CHASE) facingRight = dx > 0.0f;
 
     // Probe the tile ahead for a wall or a ledge so we don't march into either.
-    bool wallAhead = false, ledgeAhead = false;
-    {
+    // Only meaningful while grounded — an airborne enemy isn't about to walk off
+    // anything, and an unconditional probe would false-trip mid-jump/knockback.
+    auto blockedAhead = [&](bool right) -> bool {
+        if (!onGround) return false;
         const float ts     = map.tileSize;
-        float aheadX = facingRight ? position.x + width + 2.0f : position.x - 2.0f;
+        float aheadX = right ? position.x + width + 2.0f : position.x - 2.0f;
         int   ax     = (int)floorf(aheadX / ts);
         int   ay0    = (int)floorf((position.y + 4.0f)          / ts);
         int   ay1    = (int)floorf((position.y + height - 4.0f) / ts);
         for (int ty = ay0; ty <= ay1; ty++)
-            if (blocks(map, ax, ty)) { wallAhead = true; break; }
+            if (blocks(map, ax, ty)) return true;        // wall ahead
         int groundRow = (int)floorf((position.y + height + 1.0f) / ts);
-        if (!blocks(map, ax, groundRow)) ledgeAhead = true;
-    }
+        return !blocks(map, ax, groundRow);              // ledge ahead
+    };
 
-    if (onGround && (wallAhead || ledgeAhead)) {
-        if (state == EnemyState::PATROL) {
-            facingRight = !facingRight;                       // turn around
+    if (blockedAhead(facingRight)) {
+        if (state == EnemyState::PATROL && !blockedAhead(!facingRight)) {
+            facingRight = !facingRight;                  // turn around (only if the way back is clear)
             velocity.x  = (facingRight ? 1.0f : -1.0f) * speed;
         } else {
-            velocity.x = 0.0f;   // chasing but blocked by a wall/ledge — can't follow
+            velocity.x = 0.0f;   // boxed in, or chasing but can't follow past a wall/ledge
         }
     } else {
         velocity.x = (facingRight ? 1.0f : -1.0f) * speed;
@@ -139,61 +161,81 @@ void EnemyEntity::update(float dt, const Tilemap& map, Vector2 playerCenter) {
     collideWithMap(dt, map);
 }
 
-// Axis-separated tile collision — same approach as PlayerEntity::collideWithMap.
+// Axis-separated tile collision — kept identical to PlayerEntity::collideWithMap
+// on purpose, including the two correctness guards:
+//   * dt is clamped and a fast move is split into sub-steps no larger than half
+//     a tile, so a high-speed chase/fall can't tunnel through a thin tile.
+//   * each axis sweep insets the *perpendicular* edges by SEAM_INSET so a body
+//     resting flush on a floor (or pressed to a wall) doesn't snag on the seam
+//     of the very tile it is touching — which otherwise hitches patrol walking.
 void EnemyEntity::collideWithMap(float dt, const Tilemap& map) {
     const float ts = map.tileSize;
+
+    if (dt > 0.05f) dt = 0.05f;
+
+    float maxStep = ts * 0.5f;
+    float travel  = fmaxf(fabsf(velocity.x), fabsf(velocity.y)) * dt;
+    int   steps   = (int)ceilf(travel / maxStep);
+    if (steps < 1) steps = 1;
+    float sdt = dt / (float)steps;
+
     onGround = false;
+    const float SEAM_INSET = 2.0f;
 
-    // ---- Horizontal ----
-    position.x += velocity.x * dt;
-    {
-        Rectangle pr = rect();
-        int minTx = (int)floorf(pr.x / ts);
-        int maxTx = (int)floorf((pr.x + pr.width)  / ts);
-        int minTy = (int)floorf(pr.y / ts);
-        int maxTy = (int)floorf((pr.y + pr.height) / ts);
-        for (int ty = minTy; ty <= maxTy; ty++)
-            for (int tx = minTx; tx <= maxTx; tx++) {
-                if (!blocks(map, tx, ty)) continue;
-                Rectangle t = map.tileRect(tx, ty);
-                if (!CheckCollisionRecs(pr, t)) continue;
-                if      (velocity.x > 0.0f) position.x = t.x - width;
-                else if (velocity.x < 0.0f) position.x = t.x + t.width;
-                velocity.x = 0.0f;
-                pr = rect();
-            }
-    }
-
-    // ---- Vertical ----
-    position.y += velocity.y * dt;
-    {
-        Rectangle pr = rect();
-        int minTx = (int)floorf(pr.x / ts);
-        int maxTx = (int)floorf((pr.x + pr.width)  / ts);
-        int minTy = (int)floorf(pr.y / ts);
-        int maxTy = (int)floorf((pr.y + pr.height) / ts);
-        for (int ty = minTy; ty <= maxTy; ty++)
-            for (int tx = minTx; tx <= maxTx; tx++) {
-                if (!blocks(map, tx, ty)) continue;
-                Rectangle t = map.tileRect(tx, ty);
-                if (!CheckCollisionRecs(pr, t)) continue;
-                if (velocity.y > 0.0f) {            // falling -> land on top
-                    position.y = t.y - height;
-                    velocity.y = 0.0f;
-                    onGround   = true;
-                } else if (velocity.y < 0.0f) {     // rising -> hit ceiling
-                    position.y = t.y + t.height;
-                    velocity.y = 0.0f;
+    for (int s = 0; s < steps; s++) {
+        // ---- Horizontal ----
+        position.x += velocity.x * sdt;
+        {
+            Rectangle pr = rect();
+            int minTx = (int)floorf(pr.x / ts);
+            int maxTx = (int)floorf((pr.x + pr.width)  / ts);
+            int minTy = (int)floorf((pr.y + SEAM_INSET)             / ts);
+            int maxTy = (int)floorf((pr.y + pr.height - SEAM_INSET) / ts);
+            for (int ty = minTy; ty <= maxTy; ty++)
+                for (int tx = minTx; tx <= maxTx; tx++) {
+                    if (!blocks(map, tx, ty)) continue;
+                    Rectangle t = map.tileRect(tx, ty);
+                    if (!CheckCollisionRecs(pr, t)) continue;
+                    if      (velocity.x > 0.0f) position.x = t.x - width;
+                    else if (velocity.x < 0.0f) position.x = t.x + t.width;
+                    velocity.x = 0.0f;
+                    pr = rect();
                 }
-                pr = rect();
-            }
+        }
+
+        // ---- Vertical ----
+        position.y += velocity.y * sdt;
+        {
+            Rectangle pr = rect();
+            int minTx = (int)floorf((pr.x + SEAM_INSET)            / ts);
+            int maxTx = (int)floorf((pr.x + pr.width - SEAM_INSET) / ts);
+            int minTy = (int)floorf(pr.y / ts);
+            int maxTy = (int)floorf((pr.y + pr.height) / ts);
+            for (int ty = minTy; ty <= maxTy; ty++)
+                for (int tx = minTx; tx <= maxTx; tx++) {
+                    if (!blocks(map, tx, ty)) continue;
+                    Rectangle t = map.tileRect(tx, ty);
+                    if (!CheckCollisionRecs(pr, t)) continue;
+                    if (velocity.y > 0.0f) {            // falling -> land on top
+                        position.y = t.y - height;
+                        velocity.y = 0.0f;
+                        onGround   = true;
+                    } else if (velocity.y < 0.0f) {     // rising -> hit ceiling
+                        position.y = t.y + t.height;
+                        velocity.y = 0.0f;
+                    }
+                    pr = rect();
+                }
+        }
+
+        if (velocity.x == 0.0f && velocity.y == 0.0f) break;
     }
 
     // Ground probe: keep onGround stable when resting flush on a tile top.
     if (!onGround && velocity.y >= 0.0f) {
         int ty = (int)floorf((position.y + height + 1.0f) / ts);
-        int x0 = (int)floorf((position.x + 2.0f)          / ts);
-        int x1 = (int)floorf((position.x + width - 2.0f)  / ts);
+        int x0 = (int)floorf((position.x + SEAM_INSET)         / ts);
+        int x1 = (int)floorf((position.x + width - SEAM_INSET) / ts);
         for (int tx = x0; tx <= x1; tx++)
             if (blocks(map, tx, ty)) { onGround = true; break; }
     }

@@ -6,7 +6,9 @@ enum class PlayerAction {
     IDLE,
     RUNNING,
     JUMPING,
-    FALLING
+    FALLING,
+    ATTACKING,
+    PARRYING
 };
 
 // All real-time physics and rendering data for the player.
@@ -31,17 +33,36 @@ struct PlayerEntity {
     PlayerAction action = PlayerAction::IDLE;
 
     // --- Jump feel ---
-    float coyoteTime   = 0.12f;   // grace window after walking off edge
+    float coyoteTime   = 0.12f;
     float coyoteTimer  = 0.0f;
-    float jumpBuffer   = 0.12f;   // buffer: jump queued just before landing
+    float jumpBuffer   = 0.12f;
     float jumpBufTimer = 0.0f;
 
     // --- HP Masks (Hollow Knight style, 4 masks) ---
     int maxMasks     = 4;
     int currentMasks = 4;
 
+    // --- Attack ---
+    float attackDuration      = 0.20f;
+    float attackTimer         = 0.0f;
+    float attackCooldown      = 0.40f;
+    float attackCooldownTimer = 0.0f;
+    bool  attackHitLanded     = false;
+
+    // --- Parry ---
+    float parryWindow         = 0.15f;
+    float parryTimer          = 0.0f;
+    float parryCooldown       = 0.55f;
+    float parryCooldownTimer  = 0.0f;
+    float hitFlashTimer       = 0.0f;
+
+    bool isAttacking() const { return attackTimer > 0.0f; }
+    bool isParrying()  const { return parryTimer  > 0.0f; }
+
     // --- Interface ---
     Rectangle getRect() const;
+    Rectangle getAttackHitbox() const;
+    bool receiveHit();
     void handleInput();
     void applyPhysics(float dt);
     void resolveCollision(const Rectangle& platform);

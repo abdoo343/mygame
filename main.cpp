@@ -126,6 +126,46 @@ static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
              THEME_PALETTES[(int)theme].ambientText);
 }
 
+// ── Enemy dummy (F2 test target) ─────────────────────────────────────────────
+struct EnemyDummy {
+    float x = 750.0f, y = 572.0f;
+    float w = 44.0f,  h = 48.0f;
+    int   maxHP = 5,  hp = 5;
+    float atkInterval = 2.5f, atkTimer = 1.8f;
+    float stunTimer   = 0.0f;
+    bool  alive()    const { return hp > 0; }
+    Rectangle rect() const { return {x, y, w, h}; }
+};
+
+static void drawDummy(const EnemyDummy& d) {
+    if (!d.alive()) {
+        DrawText("Defeated!", (int)d.x - 14, (int)d.y - 22, 15, {200, 80, 80, 200});
+        return;
+    }
+    bool stunned = d.stunTimer > 0.0f;
+    Color body = stunned ? Color{190, 110, 210, 255} : Color{170, 65, 65, 255};
+    Color edge = stunned ? Color{230, 170, 255, 255} : Color{210, 95,  85, 255};
+    DrawRectangle((int)d.x, (int)d.y, (int)d.w, (int)d.h, body);
+    DrawRectangleLinesEx(d.rect(), 2.0f, edge);
+
+    // Pre-attack warning flash
+    if (!stunned && d.atkTimer < 0.55f) {
+        float t = d.atkTimer / 0.55f;
+        DrawRectangle((int)d.x, (int)d.y, (int)d.w, (int)d.h,
+                      {255, 50, 50, (unsigned char)(120.0f * (1.0f - t))});
+    }
+
+    // HP bar
+    DrawRectangle((int)d.x, (int)d.y - 12, (int)d.w, 7, {40, 15, 15, 255});
+    int filled = (int)(d.w * (float)d.hp / d.maxHP);
+    if (filled > 0)
+        DrawRectangle((int)d.x, (int)d.y - 12, filled, 7, {210, 50, 50, 255});
+    DrawRectangleLinesEx({d.x, d.y - 12.0f, d.w, 7.0f}, 1.0f, {120, 40, 40, 255});
+
+    if (stunned)
+        DrawText("STUNNED", (int)d.x - 8, (int)d.y - 26, 12, {230, 170, 255, 200});
+}
+
 // ── Main menu ─────────────────────────────────────────────────────────────────
 static void updateDrawMainMenu(GameState& state, bool& running, float time) {
     // Animated dark background
@@ -155,7 +195,7 @@ static void updateDrawMainMenu(GameState& state, bool& running, float time) {
              {130, 120, 150, 255});
 
     // Controls hint
-    DrawText("WASD / Arrow Keys — Move      SPACE — Jump      T — Toggle Theme (test)",
+    DrawText("WASD/Arrows Move  |  SPACE Jump  |  Z/J Attack  |  X/K Parry  |  T Theme",
              20, SCREEN_H - 30, 15, {80, 70, 100, 255});
 
     if (IsKeyPressed(KEY_ENTER)) state   = GameState::PLAYING;
@@ -186,6 +226,9 @@ int main() {
 
     PlayerEntity player;
     player.position = {220.0f, 530.0f};
+
+    EnemyDummy dummy;
+    float parryFlashTimer = 0.0f;
 
     // Camera centered on player
     Camera2D cam = {};
@@ -218,21 +261,60 @@ int main() {
                 player.position.y + player.height * 0.5f
             };
 
-            // T key swaps theme (test / demo only, later tied to area transitions)
+            // T key swaps theme
             if (IsKeyPressed(KEY_T)) {
                 worldTheme = (worldTheme == WorldTheme::SURFACE)
                              ? WorldTheme::CORRUPTED
                              : WorldTheme::SURFACE;
-                // Reset player to safe spawn when switching
                 player.position  = {220.0f, 530.0f};
                 player.velocity  = {0.0f, 0.0f};
                 player.onGround  = false;
+                dummy = EnemyDummy();
             }
+
+            // Dummy update
+            if (dummy.alive()) {
+                if (dummy.stunTimer > 0.0f) {
+                    dummy.stunTimer -= dt;
+                } else {
+                    dummy.atkTimer -= dt;
+                    if (dummy.atkTimer <= 0.0f) {
+                        dummy.atkTimer = dummy.atkInterval;
+                        float dx = fabsf((player.position.x + player.width  * 0.5f) -
+                                         (dummy.x           + dummy.w        * 0.5f));
+                        if (dx < 130.0f) {
+                            bool parried = player.receiveHit();
+                            if (parried) {
+                                dummy.stunTimer  = 1.5f;
+                                parryFlashTimer  = 0.7f;
+                            }
+                        }
+                    }
+                }
+                // Player nail hits dummy — one hit per swing
+                if (player.isAttacking() && !player.attackHitLanded &&
+                    CheckCollisionRecs(player.getAttackHitbox(), dummy.rect())) {
+                    dummy.hp--;
+                    player.attackHitLanded = true;
+                }
+            }
+
+            // Game over
+            if (player.currentMasks <= 0) gameState = GameState::GAME_OVER;
 
             if (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PAUSED;
         }
         else if (gameState == GameState::PAUSED) {
             if (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PLAYING;
+        }
+        else if (gameState == GameState::GAME_OVER) {
+            if (IsKeyPressed(KEY_ENTER)) {
+                player       = PlayerEntity();
+                player.position = {220.0f, 530.0f};
+                dummy        = EnemyDummy();
+                worldTheme   = WorldTheme::SURFACE;
+                gameState    = GameState::PLAYING;
+            }
         }
 
         // ── DRAW ──────────────────────────────────────────────────────────────
@@ -250,15 +332,38 @@ int main() {
 
             BeginMode2D(cam);
                 drawPlatforms(platforms, pal);
+                drawDummy(dummy);
                 player.draw();
             EndMode2D();
 
             drawHUD(player, worldTheme);
-            DrawText("ESC Pause  |  T Switch Theme",
-                     SCREEN_W - 260, SCREEN_H - 28, 15, {80, 70, 100, 255});
+
+            // Parry success flash
+            if (parryFlashTimer > 0.0f) {
+                float alpha = parryFlashTimer / 0.7f;
+                const char* ptxt = "PARRIED!";
+                DrawText(ptxt, SCREEN_W/2 - MeasureText(ptxt, 28)/2, SCREEN_H/2 - 90, 28,
+                         {160, 220, 255, (unsigned char)(255.0f * alpha)});
+                parryFlashTimer -= dt;
+            }
+
+            DrawText("Z/J Attack  |  X/K Parry  |  T Theme  |  ESC Pause",
+                     SCREEN_W/2 - MeasureText("Z/J Attack  |  X/K Parry  |  T Theme  |  ESC Pause", 15)/2,
+                     SCREEN_H - 28, 15, {80, 70, 100, 255});
 
             if (gameState == GameState::PAUSED)
                 drawPauseOverlay();
+
+            if (gameState == GameState::GAME_OVER) {
+                DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 160});
+                const char* go = "GAME OVER";
+                DrawText(go, SCREEN_W/2 - MeasureText(go, 72)/2, SCREEN_H/2 - 80, 72, {200, 60, 60, 255});
+                if ((int)(gameTime * 2) % 2 == 0) {
+                    const char* retry = "Press ENTER to Retry";
+                    DrawText(retry, SCREEN_W/2 - MeasureText(retry, 24)/2, SCREEN_H/2 + 30, 24,
+                             {160, 120, 120, 255});
+                }
+            }
         }
 
         EndDrawing();

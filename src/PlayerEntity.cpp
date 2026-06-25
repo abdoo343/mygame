@@ -5,60 +5,105 @@ Rectangle PlayerEntity::getRect() const {
     return {position.x, position.y, width, height};
 }
 
+Rectangle PlayerEntity::getAttackHitbox() const {
+    float hbX = facingRight ? position.x + width : position.x - 42.0f;
+    return {hbX, position.y + height * 0.25f, 42.0f, 22.0f};
+}
+
+bool PlayerEntity::receiveHit() {
+    if (isParrying()) return true;
+    if (currentMasks > 0) {
+        currentMasks--;
+        hitFlashTimer = 0.25f;
+    }
+    return false;
+}
+
 void PlayerEntity::handleInput() {
     velocity.x = 0.0f;
 
     if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) {
         velocity.x  = -moveSpeed;
         facingRight = false;
-        if (onGround) action = PlayerAction::RUNNING;
+        if (onGround && !isAttacking() && !isParrying())
+            action = PlayerAction::RUNNING;
     }
     if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) {
         velocity.x  = moveSpeed;
         facingRight = true;
-        if (onGround) action = PlayerAction::RUNNING;
+        if (onGround && !isAttacking() && !isParrying())
+            action = PlayerAction::RUNNING;
     }
-    if (velocity.x == 0.0f && onGround)
+    if (velocity.x == 0.0f && onGround && !isAttacking() && !isParrying())
         action = PlayerAction::IDLE;
 
-    // Jump buffer: record intent even while airborne
+    // Jump buffer
     if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP))
         jumpBufTimer = jumpBuffer;
 
-    // Jump: honour buffer + coyote window
     bool canJump = onGround || coyoteTimer > 0.0f;
     if (canJump && jumpBufTimer > 0.0f) {
         velocity.y   = jumpForce;
         onGround     = false;
         coyoteTimer  = 0.0f;
         jumpBufTimer = 0.0f;
-        action       = PlayerAction::JUMPING;
+        if (!isAttacking() && !isParrying())
+            action = PlayerAction::JUMPING;
     }
 
-    // Variable jump height: cut upward velocity when key released early
     bool jumpHeld = IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_W) || IsKeyDown(KEY_UP);
     if (!jumpHeld && velocity.y < -400.0f)
         velocity.y *= 0.80f;
+
+    // Attack: Z or J
+    if ((IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_J)) &&
+        attackCooldownTimer <= 0.0f && !isParrying()) {
+        attackTimer         = attackDuration;
+        attackCooldownTimer = attackCooldown;
+        attackHitLanded     = false;
+        action              = PlayerAction::ATTACKING;
+    }
+
+    // Parry: X or K
+    if ((IsKeyPressed(KEY_X) || IsKeyPressed(KEY_K)) &&
+        parryCooldownTimer <= 0.0f && !isAttacking()) {
+        parryTimer         = parryWindow;
+        parryCooldownTimer = parryCooldown;
+        action             = PlayerAction::PARRYING;
+    }
 }
 
 void PlayerEntity::applyPhysics(float dt) {
-    // Coyote window: refresh while grounded, count down when airborne
+    // Coyote window
     if (onGround) coyoteTimer = coyoteTime;
     else          coyoteTimer -= dt;
 
-    // Jump buffer countdown
-    if (jumpBufTimer > 0.0f) jumpBufTimer -= dt;
+    // Countdown all timers
+    if (jumpBufTimer        > 0.0f) jumpBufTimer        -= dt;
+    if (attackTimer         > 0.0f) attackTimer         -= dt;
+    if (attackCooldownTimer > 0.0f) attackCooldownTimer -= dt;
+    if (parryTimer          > 0.0f) parryTimer          -= dt;
+    if (parryCooldownTimer  > 0.0f) parryCooldownTimer  -= dt;
+    if (hitFlashTimer       > 0.0f) hitFlashTimer       -= dt;
+
+    // Restore action when attack/parry windows expire
+    auto restoreAction = [this]() -> PlayerAction {
+        return onGround
+            ? (velocity.x != 0.0f ? PlayerAction::RUNNING : PlayerAction::IDLE)
+            : PlayerAction::FALLING;
+    };
+    if (attackTimer <= 0.0f && action == PlayerAction::ATTACKING) action = restoreAction();
+    if (parryTimer  <= 0.0f && action == PlayerAction::PARRYING)  action = restoreAction();
 
     if (!onGround) {
         velocity.y += gravity * dt;
-        if (velocity.y > 0.0f)
+        if (velocity.y > 0.0f && action != PlayerAction::ATTACKING && action != PlayerAction::PARRYING)
             action = PlayerAction::FALLING;
     }
 
     position.x += velocity.x * dt;
     position.y += velocity.y * dt;
 
-    // Reset each frame; resolveCollision sets back to true when landing
     onGround = false;
 }
 
@@ -66,7 +111,6 @@ void PlayerEntity::resolveCollision(const Rectangle& plat) {
     Rectangle pr = getRect();
     if (!CheckCollisionRecs(pr, plat)) return;
 
-    // Compute per-axis penetration depths
     float overlapTop   = (pr.y + pr.height) - plat.y;
     float overlapBot   = (plat.y + plat.height) - pr.y;
     float overlapLeft  = (pr.x + pr.width)  - plat.x;
@@ -75,22 +119,18 @@ void PlayerEntity::resolveCollision(const Rectangle& plat) {
     float minY = fminf(overlapTop, overlapBot);
     float minX = fminf(overlapLeft, overlapRight);
 
-    // Resolve along the axis with the smallest penetration
     if (minY <= minX) {
         if (overlapTop < overlapBot) {
-            // Player landing on top of platform
             position.y = plat.y - height;
             velocity.y = 0.0f;
             onGround   = true;
             if (action == PlayerAction::FALLING || action == PlayerAction::JUMPING)
                 action = (velocity.x != 0.0f) ? PlayerAction::RUNNING : PlayerAction::IDLE;
         } else {
-            // Player hit platform from below
             position.y = plat.y + plat.height;
             velocity.y = 0.0f;
         }
     } else {
-        // Horizontal wall collision
         if (overlapLeft < overlapRight)
             position.x = plat.x - width;
         else
@@ -99,7 +139,7 @@ void PlayerEntity::resolveCollision(const Rectangle& plat) {
     }
 }
 
-// ── Visual constants ─────────────────────────────────────────────────────────
+// ── Visual constants ──────────────────────────────────────────────────────────
 static const Color BODY_DARK   = {25,  20,  45,  255};
 static const Color CLOAK_COLOR = {60,  50,  100, 230};
 static const Color SOUL_GLOW   = {180, 200, 255, 180};
@@ -110,11 +150,11 @@ static const Color BLADE_COLOR = {200, 210, 240, 220};
 void PlayerEntity::draw() const {
     float cx = position.x + width / 2.0f;
 
-    // Cloak (slightly wider than body for cape effect)
+    // Cloak
     DrawRectangle((int)(position.x - 3), (int)(position.y + 10),
                   (int)(width + 6),      (int)(height - 10), CLOAK_COLOR);
 
-    // Body core with subtle soul glow
+    // Body core
     DrawRectangle((int)(position.x + 5), (int)(position.y + 8),
                   (int)(width - 10),     (int)(height - 12), SOUL_GLOW);
 
@@ -122,14 +162,48 @@ void PlayerEntity::draw() const {
     DrawCircle((int)cx, (int)(position.y + 10), 10, BODY_DARK);
     DrawCircleLines((int)cx, (int)(position.y + 10), 10, CLOAK_COLOR);
 
-    // Eye (single, facing direction)
+    // Eye
     float eyeX = facingRight ? cx + 4.0f : cx - 4.0f;
     DrawCircle((int)eyeX, (int)(position.y + 10), 4, EYE_WHITE);
     DrawCircle((int)eyeX, (int)(position.y + 10), 2, EYE_PUPIL);
 
-    // Nail / sword stub
-    if (facingRight)
-        DrawRectangle((int)(position.x + width), (int)(position.y + height/2 - 2), 16, 3, BLADE_COLOR);
-    else
-        DrawRectangle((int)(position.x - 16),    (int)(position.y + height/2 - 2), 16, 3, BLADE_COLOR);
+    // Static nail stub — hidden during active swing
+    if (!isAttacking()) {
+        if (facingRight)
+            DrawRectangle((int)(position.x + width), (int)(position.y + height/2 - 2), 16, 3, BLADE_COLOR);
+        else
+            DrawRectangle((int)(position.x - 16),    (int)(position.y + height/2 - 2), 16, 3, BLADE_COLOR);
+    }
+
+    // Attack slash arc
+    if (isAttacking()) {
+        float t  = attackTimer / attackDuration;
+        unsigned char sa = (unsigned char)(230.0f * t);
+        Rectangle hb = getAttackHitbox();
+        DrawRectangleRec(hb, {200, 220, 255, (unsigned char)(45.0f * t)});
+        float y1 = position.y + height * 0.20f;
+        float y2 = position.y + height * 0.72f;
+        float x1 = facingRight ? position.x + width        : position.x;
+        float x2 = facingRight ? position.x + width + 38.0f : position.x - 38.0f;
+        DrawLineEx({x1, y1},          {x2, y2},          3.5f, {220, 235, 255, sa});
+        DrawLineEx({x1, y1 + 5.0f},   {x2, y2 - 5.0f},   2.0f, {180, 200, 255, (unsigned char)(sa / 2)});
+    }
+
+    // Parry deflect ring
+    if (isParrying()) {
+        float t  = 1.0f - (parryTimer / parryWindow);
+        float r  = 22.0f + t * 30.0f;
+        unsigned char a = (unsigned char)(220.0f * (1.0f - t));
+        DrawCircleLines((int)(position.x + width * 0.5f), (int)(position.y + height * 0.5f),
+                        r, {160, 220, 255, a});
+        DrawCircleLines((int)(position.x + width * 0.5f), (int)(position.y + height * 0.5f),
+                        r * 0.65f, {160, 220, 255, (unsigned char)(a / 2)});
+    }
+
+    // Damage flash
+    if (hitFlashTimer > 0.0f) {
+        unsigned char fa = (unsigned char)(160.0f * (hitFlashTimer / 0.25f));
+        DrawRectangle((int)position.x, (int)position.y, (int)width, (int)height,
+                      {220, 50, 50, fa});
+    }
 }

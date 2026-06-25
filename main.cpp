@@ -267,9 +267,12 @@ int main() {
                     dummy.atkTimer -= dt;
                     if (dummy.atkTimer <= 0.0f) {
                         dummy.atkTimer = dummy.atkInterval;
-                        float dx = fabsf((player.position.x + player.width  * 0.5f) -
-                                         (dummy.x           + dummy.w        * 0.5f));
-                        if (dx < 130.0f) {
+                        // Melee reach box around the dummy. The player must
+                        // overlap it on BOTH axes, so standing on a platform
+                        // above (or below) no longer counts as being hit.
+                        Rectangle reach = { dummy.x - 26.0f, dummy.y - 4.0f,
+                                            dummy.w + 52.0f, dummy.h + 4.0f };
+                        if (CheckCollisionRecs(reach, player.getRect())) {
                             bool parried = player.receiveHit();
                             if (parried) {
                                 dummy.stunTimer  = 1.5f;

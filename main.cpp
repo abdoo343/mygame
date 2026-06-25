@@ -1,6 +1,7 @@
 #include "raylib.h"
 #include "GameState.h"
 #include "PlayerEntity.h"
+#include "EnemyEntity.h"
 #include "Tilemap.h"
 
 #include <vector>
@@ -98,46 +99,6 @@ static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
              THEME_PALETTES[(int)theme].ambientText);
 }
 
-// ── Enemy dummy (F2 test target) ─────────────────────────────────────────────
-struct EnemyDummy {
-    float x = 750.0f, y = 572.0f;
-    float w = 44.0f,  h = 48.0f;
-    int   maxHP = 5,  hp = 5;
-    float atkInterval = 2.5f, atkTimer = 1.8f;
-    float stunTimer   = 0.0f;
-    bool  alive()    const { return hp > 0; }
-    Rectangle rect() const { return {x, y, w, h}; }
-};
-
-static void drawDummy(const EnemyDummy& d) {
-    if (!d.alive()) {
-        DrawText("Defeated!", (int)d.x - 14, (int)d.y - 22, 15, {200, 80, 80, 200});
-        return;
-    }
-    bool stunned = d.stunTimer > 0.0f;
-    Color body = stunned ? Color{190, 110, 210, 255} : Color{170, 65, 65, 255};
-    Color edge = stunned ? Color{230, 170, 255, 255} : Color{210, 95,  85, 255};
-    DrawRectangle((int)d.x, (int)d.y, (int)d.w, (int)d.h, body);
-    DrawRectangleLinesEx(d.rect(), 2.0f, edge);
-
-    // Pre-attack warning flash
-    if (!stunned && d.atkTimer < 0.55f) {
-        float t = d.atkTimer / 0.55f;
-        DrawRectangle((int)d.x, (int)d.y, (int)d.w, (int)d.h,
-                      {255, 50, 50, (unsigned char)(120.0f * (1.0f - t))});
-    }
-
-    // HP bar
-    DrawRectangle((int)d.x, (int)d.y - 12, (int)d.w, 7, {40, 15, 15, 255});
-    int filled = (int)(d.w * (float)d.hp / d.maxHP);
-    if (filled > 0)
-        DrawRectangle((int)d.x, (int)d.y - 12, filled, 7, {210, 50, 50, 255});
-    DrawRectangleLinesEx({d.x, d.y - 12.0f, d.w, 7.0f}, 1.0f, {120, 40, 40, 255});
-
-    if (stunned)
-        DrawText("STUNNED", (int)d.x - 8, (int)d.y - 26, 12, {230, 170, 255, 200});
-}
-
 // ── Main menu ─────────────────────────────────────────────────────────────────
 static void updateDrawMainMenu(GameState& state, bool& running, float time) {
     // Animated dark background
@@ -197,7 +158,7 @@ int main() {
     bool running = true;
 
     PlayerEntity player;
-    EnemyDummy   dummy;
+    EnemyEntity  enemy;
     float parryFlashTimer = 0.0f;
 
     // Load levels (fall back to a flat default if a file is missing)
@@ -206,17 +167,17 @@ int main() {
     if (!corruptedMap.loadFromFile("assets/levels/corrupted.txt")) corruptedMap.loadDefault();
     Tilemap* map = &surfaceMap;
 
-    // Place player + dummy at the active map's spawn markers
+    // Place player + enemy at the active map's spawn markers
     auto spawnInto = [&](Tilemap* m) {
         player.position = m->playerSpawn;
         player.velocity = {0.0f, 0.0f};
         player.onGround = false;
-        dummy = EnemyDummy();
+        enemy = EnemyEntity();
         if (!m->enemySpawns.empty()) {
-            dummy.x = m->enemySpawns[0].x;
-            dummy.y = m->enemySpawns[0].y - dummy.h;  // rest on the ground tile
+            enemy.position = { m->enemySpawns[0].x,
+                               m->enemySpawns[0].y - enemy.height };  // rest on ground
         } else {
-            dummy.hp = 0;                              // no enemy in this level
+            enemy.hp = 0;                                             // no enemy here
         }
     };
     spawnInto(map);
@@ -259,32 +220,27 @@ int main() {
                 spawnInto(map);
             }
 
-            // Dummy update
-            if (dummy.alive()) {
-                if (dummy.stunTimer > 0.0f) {
-                    dummy.stunTimer -= dt;
-                } else {
-                    dummy.atkTimer -= dt;
-                    if (dummy.atkTimer <= 0.0f) {
-                        dummy.atkTimer = dummy.atkInterval;
-                        // Melee reach box around the dummy. The player must
-                        // overlap it on BOTH axes, so standing on a platform
-                        // above (or below) no longer counts as being hit.
-                        Rectangle reach = { dummy.x - 26.0f, dummy.y - 4.0f,
-                                            dummy.w + 52.0f, dummy.h + 4.0f };
-                        if (CheckCollisionRecs(reach, player.getRect())) {
-                            bool parried = player.receiveHit();
-                            if (parried) {
-                                dummy.stunTimer  = 1.5f;
-                                parryFlashTimer  = 0.7f;
-                            }
-                        }
+            // Enemy AI: patrol / chase / attack, with gravity + tile collision
+            Vector2 playerCenter = { player.position.x + player.width  * 0.5f,
+                                     player.position.y + player.height * 0.5f };
+            enemy.update(dt, *map, playerCenter);
+
+            if (enemy.alive()) {
+                // Enemy strike hits the player (mirrors the player's own attack
+                // resolution). The player can parry it during its swing.
+                if (enemy.isStriking() && !enemy.strikeLanded &&
+                    CheckCollisionRecs(enemy.getAttackHitbox(), player.getRect())) {
+                    bool parried = player.receiveHit();
+                    enemy.strikeLanded = true;
+                    if (parried) {
+                        enemy.getStunned(1.5f);
+                        parryFlashTimer = 0.7f;
                     }
                 }
-                // Player nail hits dummy — one hit per swing
+                // Player nail hits the enemy — one hit per swing
                 if (player.isAttacking() && !player.attackHitLanded &&
-                    CheckCollisionRecs(player.getAttackHitbox(), dummy.rect())) {
-                    dummy.hp--;
+                    CheckCollisionRecs(player.getAttackHitbox(), enemy.rect())) {
+                    enemy.receiveDamage(1);
                     player.attackHitLanded = true;
                 }
             }
@@ -322,7 +278,7 @@ int main() {
 
             BeginMode2D(cam);
                 map->draw(pal.platformFill, pal.platformEdge, cam.target, SCREEN_W, SCREEN_H);
-                drawDummy(dummy);
+                enemy.draw();
                 player.draw();
             EndMode2D();
 

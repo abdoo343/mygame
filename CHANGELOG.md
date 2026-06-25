@@ -1,5 +1,19 @@
 # Changelog — Ashen Depths
 
+## [F4 — Enemy AI] — 2026-06-25
+### Added
+- **`EnemyEntity`** — the stationary dummy is now a living enemy with a state machine: `PATROL → CHASE → WINDUP → STRIKE`, plus `STUNNED` and `DEAD`
+- **Gravity + tile collision** for the enemy (same axis-separated resolver as the player) — it stands on platforms and obeys the world
+- **Patrol**: walks back and forth, automatically turning around at walls and ledges so it never walks off a platform
+- **Chase**: spots the player within detection range (and roughly the same height), pops a **`!` alert**, and runs them down faster than it patrols
+- **Telegraphed attack**: a 0.40s wind-up (growing red flash + hit outline) before the strike lands — so an attack can always be read and **parried**
+- Parrying the strike **stuns** the enemy 1.5s (vulnerable window), exactly like before
+- Detection uses hysteresis (chase starts at 340px, gives up at 470px) so it doesn't flicker in and out at the edge of range
+### Changed
+- Enemy damage to the player now mirrors the player's own attack flow (active strike hitbox + one-hit-per-swing), replacing the old timer-based dummy swing
+
+---
+
 ## [F3 — Tilemap & Level Rendering] — 2026-06-25
 ### Added
 - **Tile-based levels** loaded from editable text files (`assets/levels/*.txt`)

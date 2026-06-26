@@ -381,6 +381,13 @@ int main() {
     const float FOCUS_TIME  = 0.9f; // channel time to complete a heal
     float focusFlashTimer = 0.0f;   // brief burst on a completed heal
 
+    // ── Currency ("Ash", the world's tarnished coin) ───────────────────────────
+    // Dropped by slain enemies — stronger foes drop more. Persists across deaths
+    // (saved with the run). Spent at shops (a later feature).
+    int   coins         = 0;
+    float coinFlashTimer = 0.0f;    // brief "+N" gold popup on a pickup
+    int   coinFlashAmt   = 0;
+
     // Respawn anchor for the active level. Defaults to the level's player spawn
     // (set in spawnInto) and advances to a checkpoint once one is touched.
     Vector2 respawnPoint    = {0.0f, 0.0f};
@@ -480,6 +487,7 @@ int main() {
           << "armor "      << s->getArmor()                 << "\n"
           << "luck "       << s->getLuckBonus()             << "\n"
           << "soul "       << soul                          << "\n"
+          << "coins "      << coins                         << "\n"
           << "map "        << mapId                         << "\n"
           << "checkpoint " << activeCheckpoint              << "\n"
           << "geardmg "    << s->myGear.getBonusDamage()    << "\n"
@@ -506,7 +514,7 @@ int main() {
         if (!f.is_open()) return false;
 
         int level = 1, xp = 0, xpnext = 100, hp = 100, maxhp = 100, atk = 25;
-        int armorv = 5, luckv = 0, soulv = 0, mapId = 0, cp = -1;
+        int armorv = 5, luckv = 0, soulv = 0, coinsv = 0, mapId = 0, cp = -1;
         int gdmg = 0, gdef = 0, gluck = 0;
         std::vector<std::tuple<int, int, std::string>> bagItems;   // type, stat, name
 
@@ -523,6 +531,7 @@ int main() {
             else if (k == "armor")      ls >> armorv;
             else if (k == "luck")       ls >> luckv;
             else if (k == "soul")       ls >> soulv;
+            else if (k == "coins")      ls >> coinsv;
             else if (k == "map")        ls >> mapId;
             else if (k == "checkpoint") ls >> cp;
             else if (k == "geardmg")    ls >> gdmg;
@@ -569,7 +578,8 @@ int main() {
         map        = areas[mapId];
         worldTheme = areaThemes[mapId];
         spawnInto(map);
-        soul = soulv;
+        soul  = soulv;
+        coins = coinsv;
         if (cp >= 0 && cp < (int)map->checkpoints.size()) {
             activeCheckpoint = cp;
             Vector2 c = map->checkpoints[cp];
@@ -794,11 +804,15 @@ int main() {
                         audio.play(e.alive() ? Sfx::ENEMY_HIT : Sfx::ENEMY_DIE);
                         if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
 
-                        // Kill: a punchy jolt. No XP/leveling in V2 — progression
-                        // is charms + story-gated abilities; a currency drop is
-                        // wired in a later feature. Potions are gone (soul-only heal).
+                        // Kill: a punchy jolt + a coin drop scaled by the foe's
+                        // toughness (no XP/leveling in V2 — progression is charms +
+                        // story-gated abilities; potions are gone, soul-only heal).
                         if (!e.alive()) {
                             addShake(5.0f, 0.16f);                    // enemy died — punchy kill jolt
+                            int reward = 3 + e.getMaxHP() / 10;       // stronger enemies drop more
+                            coins += reward;
+                            coinFlashAmt   = reward;
+                            coinFlashTimer = 1.2f;
                         }
                         break;   // one enemy per swing
                     }
@@ -821,8 +835,11 @@ int main() {
                 audio.play(Sfx::BOSS_HIT);
                 if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
 
-                // Boss defeated: a strong jolt and a victory flash (no XP in V2).
+                // Boss defeated: a strong jolt, a victory flash, and a big purse.
                 if (wasAlive && !boss.alive() && player.stats) {
+                    coins += 100;
+                    coinFlashAmt   = 100;
+                    coinFlashTimer = 1.5f;
                     bossVictoryFlashTimer = 3.0f;
                     addShake(16.0f, 0.55f);
                     hitStopTimer = fmaxf(hitStopTimer, 0.12f);
@@ -1075,6 +1092,21 @@ int main() {
                 int costX = sx + (int)(sw * ((float)FOCUS_COST / (float)SOUL_MAX));
                 DrawRectangle(costX, sy - 2, 2, sh + 4, {255, 230, 120, 220});
                 DrawRectangleLines(sx, sy, sw, sh, {90, 110, 160, 255});
+            }
+
+            // Wallet: a coin glyph + the running "Ash" total, with a brief gold
+            // "+N" popup whenever a drop lands.
+            {
+                int wx = 24, wy = 146;
+                DrawCircle(wx, wy + 8, 8, {230, 200, 90, 255});
+                DrawCircleLines(wx, wy + 8, 8, {120, 95, 30, 255});
+                DrawText(TextFormat("x %d", coins), wx + 16, wy, 18, {240, 220, 150, 255});
+                if (coinFlashTimer > 0.0f) {
+                    float a = coinFlashTimer / 1.2f;
+                    DrawText(TextFormat("+%d", coinFlashAmt), wx + 84, wy, 16,
+                             {255, 235, 140, (unsigned char)(255.0f * fminf(a, 1.0f))});
+                    coinFlashTimer -= dt;
+                }
             }
 
             // Boss HP bar: a wide bar across the top-center while the boss is alive,

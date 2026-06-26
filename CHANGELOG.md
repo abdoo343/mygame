@@ -1,5 +1,15 @@
 # Changelog — Ashen Depths
 
+## [V2 #2 — Currency] — 2026-06-26
+Build clean.
+### Added
+- **Coins ("Ash")** drop from slain enemies, **scaled by toughness**
+  (`3 + maxHP/10`); a boss purse grants 100. A coin glyph + running total sit in
+  the HUD with a brief gold "+N" popup on each drop.
+- Coins **persist with the save** (kept across deaths) — ready for shops.
+
+---
+
 ## [V2 #1 — Core re-tune: no leveling, soul-only heal, calmer movement] — 2026-06-26
 First step of the Hollow Knight / Sekiro pivot (see CLAUDE.md "الرؤية V2").
 Build clean.

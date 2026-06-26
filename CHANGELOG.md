@@ -1,5 +1,22 @@
 # Changelog — Ashen Depths
 
+## [Hazards & Doors — wiring the inert tiles] — 2026-06-26
+The `SPIKE` (`^`) and `DOOR` (`D`) tiles that previously only parsed and rendered
+are now live. Build stays clean (0 warnings).
+### Added
+- **Spike contact damage**: touching a spike strip deals damage, grants i-frames,
+  shakes the screen, and bounces the player back to their last safe footing
+  (Hollow-Knight style) so they're never pinned in the hazard. A dash or active
+  i-frame window passes through unharmed — the dodge identity carries over.
+- **Door transitions**: stand on a door and press **Up / W** to enter; with the
+  two handcrafted levels this swaps to the other level (and its matching theme)
+  at that level's player spawn. A floating "Press UP / W to enter" prompt shows
+  while you're on a door.
+- `Tilemap::overlapsType/overlapsSpike/overlapsDoor` rect queries (scan only the
+  covered tiles) backing both interactions.
+
+---
+
 ## [Movement, Game-Feel & First Boss] — 2026-06-26
 A pass of platformer Backlog features, each built then reviewed (two read-only
 audit agents) and polished. Build stays clean (0 warnings). See

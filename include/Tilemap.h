@@ -37,6 +37,12 @@ struct Tilemap {
     bool      isDoor (int tx, int ty) const { return at(tx, ty) == TileType::DOOR;  }
     Rectangle tileRect(int tx, int ty) const;
 
+    // True if a world-space rect overlaps any tile of the given type. Used for
+    // non-blocking interactions: spike contact damage and door entry.
+    bool      overlapsType(Rectangle r, TileType type) const;
+    bool      overlapsSpike(Rectangle r) const { return overlapsType(r, TileType::SPIKE); }
+    bool      overlapsDoor (Rectangle r) const { return overlapsType(r, TileType::DOOR);  }
+
     float pixelWidth()  const { return width  * tileSize; }
     float pixelHeight() const { return height * tileSize; }
 

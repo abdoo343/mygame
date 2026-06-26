@@ -17,6 +17,18 @@ Rectangle Tilemap::tileRect(int tx, int ty) const {
     return { tx * tileSize, ty * tileSize, tileSize, tileSize };
 }
 
+bool Tilemap::overlapsType(Rectangle r, TileType type) const {
+    // Scan only the tiles the rect actually covers (cheap, bounded by its size).
+    int minTx = (int)std::floor(r.x / tileSize);
+    int maxTx = (int)std::floor((r.x + r.width)  / tileSize);
+    int minTy = (int)std::floor(r.y / tileSize);
+    int maxTy = (int)std::floor((r.y + r.height) / tileSize);
+    for (int ty = minTy; ty <= maxTy; ty++)
+        for (int tx = minTx; tx <= maxTx; tx++)
+            if (at(tx, ty) == type) return true;
+    return false;
+}
+
 bool Tilemap::loadFromFile(const std::string& path) {
     std::ifstream f(path);
     if (!f.is_open()) return false;

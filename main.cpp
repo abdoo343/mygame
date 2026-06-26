@@ -303,6 +303,14 @@ int main() {
     Vector2 respawnPoint    = {0.0f, 0.0f};
     int     activeCheckpoint = -1;       // index into map->checkpoints, -1 = none
 
+    // Spikes & doors. `lastSafePos` trails the player's footing on safe ground so a
+    // spike touch can bounce them back out instead of trapping them in the hazard
+    // (Hollow-Knight style). `atDoor` is set each update so the DRAW pass can show
+    // the "enter" prompt.
+    Vector2 lastSafePos     = {0.0f, 0.0f};
+    bool    atDoor          = false;
+    const int SPIKE_DAMAGE  = 20;        // contact damage per spike touch (one mask-ish)
+
     // The player's RPG stats live in a heap Player (owns inventory/equipment);
     // PlayerEntity holds a non-owning pointer to it (composition).
     auto playerStats = std::make_unique<Player>(1, "Ashen Wanderer",
@@ -352,6 +360,7 @@ int main() {
         player.velocity = {0.0f, 0.0f};
         player.onGround = false;
         respawnPoint     = m->playerSpawn;
+        lastSafePos      = m->playerSpawn;
         activeCheckpoint = -1;
         resetEnemiesAndPickups(m);
     };
@@ -382,6 +391,45 @@ int main() {
             player.handleInput();
             player.applyPhysics(dt);
             player.collideWithMap(dt, *map);
+
+            // ── Spikes: contact damage + bounce to last safe footing ────────────
+            // A slightly inset probe so a graze along the edge doesn't trigger;
+            // the body must really be in the spikes. While standing safely on the
+            // ground we record that footing so a spike touch can throw the player
+            // back to it instead of leaving them pinned in the hazard. A dash or an
+            // active i-frame window passes through unscathed (the dodge identity).
+            {
+                Rectangle pr = player.getRect();
+                Rectangle spikeProbe = { pr.x + 6.0f, pr.y + 6.0f,
+                                         pr.width - 12.0f, pr.height - 12.0f };
+                bool onSpikes = map->overlapsSpike(spikeProbe);
+                if (player.onGround && !onSpikes) lastSafePos = player.position;
+
+                if (onSpikes && !player.isInvulnerable()) {
+                    int before = player.stats ? player.stats->getCurrentHealth() : 0;
+                    player.receiveHit(SPIKE_DAMAGE);          // armor mitigates; grants i-frames
+                    if (player.stats && player.stats->getCurrentHealth() < before) {
+                        addShake(9.0f, 0.25f);
+                        hitStopTimer = fmaxf(hitStopTimer, 0.08f);
+                    }
+                    player.position = lastSafePos;            // throw back onto safe ground
+                    player.velocity = {0.0f, 0.0f};
+                    player.onGround = false;
+                }
+            }
+
+            // ── Doors: stand on a 'D' and press Up/W to enter ───────────────────
+            // With two handcrafted levels a door simply swaps to the *other* level
+            // (and its matching theme) at that level's player spawn. Spawning at the
+            // 'P' marker (never on a door) means there's no immediate bounce-back.
+            atDoor = map->overlapsDoor(player.getRect());
+            if (atDoor && (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W))) {
+                worldTheme = (map == &surfaceMap) ? WorldTheme::CORRUPTED
+                                                  : WorldTheme::SURFACE;
+                map = (map == &surfaceMap) ? &corruptedMap : &surfaceMap;
+                spawnInto(map);
+                atDoor = false;
+            }
 
             // Camera tracks player center, clamped so we never show past the map
             float halfW = SCREEN_W * 0.5f, halfH = SCREEN_H * 0.5f;
@@ -754,6 +802,14 @@ int main() {
                 DrawText(TextFormat("+%d XP", xpFlashAmt), 20, 96, 18,
                          {255, 230, 120, (unsigned char)(255.0f * a)});
                 xpFlashTimer -= dt;
+            }
+
+            // Door entry prompt: shown while standing on a door during live play.
+            if (atDoor && gameState == GameState::PLAYING) {
+                const char* dtxt = "Press  UP / W  to enter";
+                int w = MeasureText(dtxt, 22);
+                DrawRectangle(SCREEN_W/2 - w/2 - 14, SCREEN_H/2 + 88, w + 28, 36, {20, 12, 35, 200});
+                DrawText(dtxt, SCREEN_W/2 - w/2, SCREEN_H/2 + 94, 22, {220, 195, 255, 255});
             }
 
             const char* hint = "Z/J Attack  |  X/K Parry  |  Shift Dash  |  Wall-Jump (cling + jump)  |  I Bag  |  T Theme  |  ESC Pause";

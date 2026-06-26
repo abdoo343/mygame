@@ -31,6 +31,7 @@ make        # g++ -std=c++17, links raylib + GL/X11/pthread...
 | Parry (deflect + stun) | `X` / `K` |
 | **Dash** (i-frames; one air-dash per jump) | `Left-Shift` / `L` |
 | **Wall cling + wall jump** | hold into a wall while airborne, then jump |
+| **Enter a door** | stand on a door, press `Up` / `W` |
 | Inventory screen | `I` |
 | Level-up choice | `1` (Vitality) / `2` (Strength) |
 | Swap theme/level (debug) | `T` |
@@ -145,6 +146,10 @@ The original turn-based RPG systems now drive the real-time game:
     **dark-magic projectile volley**.
   - Telegraphed and dodgeable; defeat grants 150 XP + a victory banner. Wide
     top-center HP bar with a phase pip.
+- **Spikes & doors (live)** — spike strips deal contact damage, grant i-frames,
+  and bounce the player back to their last safe footing (a dash/i-frame passes
+  through). Doors transition to the other level (+ theme) on `Up`/`W`, with an
+  on-screen prompt. Backed by `Tilemap::overlapsSpike/overlapsDoor`.
 
 ---
 
@@ -168,10 +173,9 @@ All in `main.cpp`'s PLAYING update:
 - **Audio** (SFX + music) — needs external assets (e.g. jsfxr, freesound).
 - **Sprites + animation** — currently shapes/primitives; needs an artist/asset
   pack (e.g. Kenney.nl).
-- **Spikes & doors are inert** — the tile types parse and render but contact
-  damage (spikes) and real level transitions (doors) are not wired yet.
-- **Settings menu**, **Save/Load**, **real area transitions**, the disabled
-  **Transition** theme, and **soul/focus healing** remain on the roadmap.
+- **Settings menu**, **Save/Load**, the disabled **Transition** theme, and
+  **soul/focus healing** remain on the roadmap. (Spikes and door transitions are
+  now wired — see §5; doors currently just swap between the two demo levels.)
 - Single boss / two demo levels so far.
 
 ---

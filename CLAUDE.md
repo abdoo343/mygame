@@ -9,8 +9,9 @@
 - مُنجَز (تحويل RPG — **مكتمل Phases 0–6 ✓**): فصل المنطق عن I/O + فكّ تلوّث colors.h · Composition (PlayerEntity يحمل Player*، EnemyEntity يحمل optional<Enemy>) · HP/ضرر/كرت/درع حقيقي · vector أعداء + 10 أنواع · XP عند القتل · شاشة حقيبة (I) · شاشة ترقية (LEVEL_UP) · loot pickups · Quick Wins (Enemy::Update، Mount::rest، InventorySystem، Tilemap SPIKE/DOOR).
 - **مراجعة سب-إيجنتس نهائية تمّت** وصُلّحت أخطاؤها (destructor للـ EquipmentSystem، تطبيق بونص الدرع، تحرير pickups عند الإغلاق).
 - مُنجَز (Backlog حركة/إحساس + بوس): **Dash** (i-frames، air-dash مرة) · **Wall cling + jump** · **Checkpoints** (respawn يحفظ التقدّم) · **Juice** (screen shake + hit-stop + i-frames بعد الضرب) · **البوس الأول "The First Corruption"** (مرحلتان، هجمات متلغرفة، شريط HP). كل وحدة: سب-إيجنت ينفّذ → أراجع وأصلّح → بناء نظيف → commit.
+- مُنجَز (أخطار/أبواب): **أضرار الـ spikes** (ضرر + i-frames + ارتداد لآخر أرض آمنة، والـ dash يعبر) و**الانتقال عبر الـ doors** (وقوف + `↑/W` → المستوى الآخر مع تبديل الثيم). البلاطات صارت حيّة.
 - **التوثيق الشامل:** انظر [DOCUMENTATION.md](DOCUMENTATION.md).
-- **الـ Backlog المتبقّي:** الصوت + الـ sprites (تحتاج أصول خارجية)، تفعيل أضرار الـ spikes والانتقال عبر الـ doors، Settings، Save/Load، أبواب/مناطق حقيقية، theme الـ Transition، آلية الشفاء/Focus، أعداء/بوسات إضافية.
+- **الـ Backlog المتبقّي:** الصوت + الـ sprites (تحتاج أصول خارجية)، Settings، Save/Load، مناطق/مستويات إضافية (الأبواب حالياً تبدّل بين المستويين)، theme الـ Transition، آلية الشفاء/Focus، أعداء/بوسات إضافية.
 - البناء نظيف تماماً (0 تحذيرات). كل فيتشر مرفوع بـ commit منفصل على `ashen-depths`.
 
 ---
@@ -78,14 +79,14 @@
 - [ ] **Sprites + Animation** — بدل المربعات والدوائر
 - [ ] **i-frames + Knockback** بعد ما تنضرب
 - [ ] **Checkpoints + نقاط إحياء**
-- [ ] **أخطار البيئة** (spikes، حفر تقتل)
+- [x] **أخطار البيئة** (spikes ✓ ضرر+ارتداد؛ حفر تقتل لاحقاً)
 - [ ] **قدرات حركة** (Dash، Double Jump، Wall Jump)
 - [ ] **mechanic الشفاء / Focus**
 - [ ] **Screen Shake + Hit-stop**
 - [ ] **نظام Save/Load**
 - [ ] **Settings menu** (صوت، fullscreen، تغيير أزرار)
 - [ ] استخدام theme الـ **TRANSITION** المعطّل
-- [ ] **انتقال بين levels حقيقي** عبر doors
+- [x] **انتقال بين levels** عبر doors (يبدّل بين المستويين حالياً)
 
 ---
 

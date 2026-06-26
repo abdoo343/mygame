@@ -1,5 +1,20 @@
 # Changelog — Ashen Depths
 
+## [Save / Load] — 2026-06-26
+Runs now persist. Build clean.
+### Added
+- **Auto-save** at every checkpoint shrine: writes a flat, human-readable
+  `savegame.txt` with level, XP, HP, attack, armor, luck, soul, the current
+  level + active checkpoint, equipped-gear bonuses, and the full bag.
+- **Continue** on the main menu (`C`, shown when a save exists): restores the
+  whole run and drops you back at the saved checkpoint; `ENTER` still starts a
+  fresh game. Equipment is rebuilt from its saved bonuses (effective power is
+  preserved exactly).
+- `Player::loadProgress(...)` to overwrite progression wholesale from a snapshot.
+- Save file is git-ignored as per-user runtime state.
+
+---
+
 ## [Focus — soul-channeled healing] — 2026-06-26
 A Hollow-Knight-style heal. Build clean.
 ### Added

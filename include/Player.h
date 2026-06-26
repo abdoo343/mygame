@@ -45,5 +45,11 @@ public:
     int  getExperienceToNextLevel() const { return experienceToNextLevel; }
     int  getTotalLuck();            // luckBonus + gear bonus
 
+    // --- save/load support: read raw progression and overwrite it wholesale ---
+    int  getLuckBonus()      const { return luckBonus; }
+    int  getAttackPowerRaw() const { return attackPower; }
+    void loadProgress(int lvl, int xp, int xpNext, int curHP, int maxHP,
+                      int atk, int arm, int luck);
+
     void printPlayerStats();        // console debug helper (presentation only)
 };

@@ -14,6 +14,8 @@
 #include <cmath>
 #include <fstream>
 #include <string>
+#include <sstream>
+#include <tuple>
 
 // ── Window ───────────────────────────────────────────────────────────────────
 static constexpr int   SCREEN_W = 1280;
@@ -134,7 +136,7 @@ static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
 }
 
 // ── Main menu ─────────────────────────────────────────────────────────────────
-static void updateDrawMainMenu(GameState& state, bool& running, float time) {
+static void updateDrawMainMenu(GameState& state, bool& running, float time, bool hasSave) {
     // Animated dark background
     drawSky({8, 4, 18, 255}, {20, 8, 35, 255});
     drawCorruptionParticles(time);
@@ -153,12 +155,16 @@ static void updateDrawMainMenu(GameState& state, bool& running, float time) {
 
     // Prompt (blink every second)
     if ((int)(time * 2) % 2 == 0) {
-        const char* start = "Press  ENTER  to Begin";
-        DrawText(start, SCREEN_W/2 - MeasureText(start, 26)/2, 420, 26, YELLOW);
+        const char* start = hasSave ? "Press  ENTER  for a New Game" : "Press  ENTER  to Begin";
+        DrawText(start, SCREEN_W/2 - MeasureText(start, 26)/2, 410, 26, YELLOW);
+    }
+    if (hasSave) {
+        const char* cont = "Press  C  to Continue";
+        DrawText(cont, SCREEN_W/2 - MeasureText(cont, 22)/2, 448, 22, {150, 220, 170, 255});
     }
 
     const char* quit = "S — Settings        ESC — Quit";
-    DrawText(quit, SCREEN_W/2 - MeasureText(quit, 18)/2, 475, 18,
+    DrawText(quit, SCREEN_W/2 - MeasureText(quit, 18)/2, 485, 18,
              {130, 120, 150, 255});
 
     // Controls hint
@@ -459,6 +465,126 @@ int main() {
         resetEnemiesAndPickups(m);
     };
     spawnInto(map);
+
+    // ── Save / Load ────────────────────────────────────────────────────────────
+    // The run's progression (stats, soul, bag, gear, which level + checkpoint) is
+    // written to a flat, human-readable savegame.txt. Auto-saved when a checkpoint
+    // is touched; loaded via "Continue" on the main menu. Equipment is restored by
+    // its bonus values (the player's effective power is preserved exactly).
+    auto saveGame = [&]() {
+        if (!playerStats) return;
+        std::ofstream f("savegame.txt");
+        if (!f.is_open()) return;
+        Player* s = playerStats.get();
+        int mapId = (map == &surfaceMap) ? 0 : 1;
+        f << "level "      << s->getLevel()                 << "\n"
+          << "xp "         << s->getExperience()            << "\n"
+          << "xpnext "     << s->getExperienceToNextLevel() << "\n"
+          << "hp "         << s->getCurrentHealth()         << "\n"
+          << "maxhp "      << s->getMaxHealth()             << "\n"
+          << "atk "        << s->getAttackPowerRaw()        << "\n"
+          << "armor "      << s->getArmor()                 << "\n"
+          << "luck "       << s->getLuckBonus()             << "\n"
+          << "soul "       << soul                          << "\n"
+          << "map "        << mapId                         << "\n"
+          << "checkpoint " << activeCheckpoint              << "\n"
+          << "geardmg "    << s->myGear.getBonusDamage()    << "\n"
+          << "geardef "    << s->myGear.getBonusDefense()   << "\n"
+          << "gearluck "   << s->myGear.getBonusLuck()      << "\n"
+          << "bag "        << s->myBag.getCount()           << "\n";
+        for (int i = 0; i < s->myBag.getCount(); i++) {
+            Item* it = s->myBag.getItem(i);
+            if (!it) continue;
+            int stat = 0;
+            switch (it->getType()) {
+                case ITEM_WEAPON:     stat = ((Weapon*)it)->getDamage();        break;
+                case ITEM_ARMOR:      stat = ((Armor*)it)->getDefense();        break;
+                case ITEM_CONSUMABLE: stat = ((Consumable*)it)->getHealAmount(); break;
+                case ITEM_TALISMAN:   stat = ((Talisman*)it)->getLuckBoost();   break;
+                default: break;
+            }
+            f << "item " << (int)it->getType() << " " << stat << " " << it->getName() << "\n";
+        }
+    };
+
+    auto loadGame = [&]() -> bool {
+        std::ifstream f("savegame.txt");
+        if (!f.is_open()) return false;
+
+        int level = 1, xp = 0, xpnext = 100, hp = 100, maxhp = 100, atk = 25;
+        int armorv = 5, luckv = 0, soulv = 0, mapId = 0, cp = -1;
+        int gdmg = 0, gdef = 0, gluck = 0;
+        std::vector<std::tuple<int, int, std::string>> bagItems;   // type, stat, name
+
+        std::string line;
+        while (std::getline(f, line)) {
+            std::istringstream ls(line);
+            std::string k; ls >> k;
+            if      (k == "level")      ls >> level;
+            else if (k == "xp")         ls >> xp;
+            else if (k == "xpnext")     ls >> xpnext;
+            else if (k == "hp")         ls >> hp;
+            else if (k == "maxhp")      ls >> maxhp;
+            else if (k == "atk")        ls >> atk;
+            else if (k == "armor")      ls >> armorv;
+            else if (k == "luck")       ls >> luckv;
+            else if (k == "soul")       ls >> soulv;
+            else if (k == "map")        ls >> mapId;
+            else if (k == "checkpoint") ls >> cp;
+            else if (k == "geardmg")    ls >> gdmg;
+            else if (k == "geardef")    ls >> gdef;
+            else if (k == "gearluck")   ls >> gluck;
+            else if (k == "item") {
+                int ty = 0, stat = 0; ls >> ty >> stat;
+                std::string nm; std::getline(ls, nm);
+                if (!nm.empty() && nm[0] == ' ') nm.erase(0, 1);
+                bagItems.emplace_back(ty, stat, nm);
+            }
+            // "bag" count line is informational; we just trust the item lines.
+        }
+
+        Player* s = playerStats.get();
+        if (!s) return false;
+
+        s->loadProgress(level, xp, xpnext, hp, maxhp, atk, armorv, luckv);
+
+        // Replace the starting bag (delete owned items, then refill from the save).
+        while (s->myBag.getCount() > 0) { delete s->myBag.getItem(0); s->myBag.removeItem(0); }
+        for (auto& bi : bagItems) {
+            int ty = std::get<0>(bi), stat = std::get<1>(bi);
+            const std::string& nm = std::get<2>(bi);
+            Item* it = nullptr;
+            switch (ty) {
+                case ITEM_WEAPON:     it = new Weapon(0,     nm.empty() ? "Weapon"   : nm, "Saved", stat); break;
+                case ITEM_ARMOR:      it = new Armor(0,      nm.empty() ? "Armor"    : nm, "Saved", stat); break;
+                case ITEM_CONSUMABLE: it = new Consumable(0, nm.empty() ? "Potion"   : nm, "Saved", stat); break;
+                case ITEM_TALISMAN:   it = new Talisman(0,   nm.empty() ? "Talisman" : nm, "Saved", stat); break;
+                default: break;
+            }
+            if (it) s->myBag.addItem(it);
+        }
+
+        // Equipment is rebuilt from the saved bonuses (slots start empty, so the
+        // returned "old" item is always null).
+        if (gdmg  > 0) { delete s->myGear.equipWeapon(new Weapon(0,   "Worn Blade", "Saved", gdmg)); }
+        if (gdef  > 0) { delete s->myGear.equipArmor(new Armor(0,     "Worn Mail",  "Saved", gdef)); }
+        if (gluck > 0) { delete s->myGear.equipTalisman(new Talisman(0,"Worn Charm","Saved", gluck)); }
+
+        // World: pick the saved level + theme, spawn, then restore the checkpoint.
+        map        = (mapId == 0) ? &surfaceMap : &corruptedMap;
+        worldTheme = (mapId == 0) ? WorldTheme::SURFACE : WorldTheme::CORRUPTED;
+        spawnInto(map);
+        soul = soulv;
+        if (cp >= 0 && cp < (int)map->checkpoints.size()) {
+            activeCheckpoint = cp;
+            Vector2 c = map->checkpoints[cp];
+            respawnPoint    = { c.x, c.y - player.height };
+            player.position = respawnPoint;
+        }
+        return true;
+    };
+
+    bool hasSave = std::ifstream("savegame.txt").good();
 
     // Camera centered on player, clamped to level bounds
     Camera2D cam = {};
@@ -767,6 +893,8 @@ int main() {
                     if (player.stats) player.stats->heal(player.stats->getMaxHealth());
                     checkpointFlashTimer = 1.2f;
                     audio.play(Sfx::CHECKPOINT);
+                    saveGame();           // auto-save the run at every shrine
+                    hasSave = true;       // a Continue is now available
                 }
             }
 
@@ -850,12 +978,17 @@ int main() {
         }
         else if (gameState == GameState::MAIN_MENU) {
             // ENTER/ESC are handled in updateDrawMainMenu (draw phase); here we
-            // only catch the Settings shortcut.
+            // catch the Settings shortcut and "Continue" (load a saved run).
             if (IsKeyPressed(KEY_S)) {
                 settingsReturn = GameState::MAIN_MENU;
                 settingsSel    = 0;
                 gameState      = GameState::SETTINGS;
                 audio.play(Sfx::UI_CONFIRM);
+            } else if (hasSave && IsKeyPressed(KEY_C)) {
+                if (loadGame()) {
+                    audio.play(Sfx::UI_CONFIRM);
+                    gameState = GameState::PLAYING;
+                }
             }
         }
         else if (gameState == GameState::SETTINGS) {
@@ -886,7 +1019,7 @@ int main() {
         BeginDrawing();
 
         if (gameState == GameState::MAIN_MENU) {
-            updateDrawMainMenu(gameState, running, gameTime);
+            updateDrawMainMenu(gameState, running, gameTime, hasSave);
         }
         else if (gameState == GameState::SETTINGS && settingsReturn == GameState::MAIN_MENU) {
             // Settings opened from the menu: atmospheric backdrop, then the panel.

@@ -24,6 +24,22 @@ void Player::Update() {
     }
 }
 
+// Overwrite the whole progression block from a saved snapshot. Inventory and
+// equipment are restored separately by the caller (they own heap items).
+void Player::loadProgress(int lvl, int xp, int xpNext, int curHP, int maxHP,
+                          int atk, int arm, int luck) {
+    level                 = lvl;
+    experience            = xp;
+    experienceToNextLevel = xpNext;
+    luckBonus             = luck;
+    pendingLevelUps       = 0;
+    maxHealth             = maxHP;
+    currentHealth         = curHP;
+    attackPower           = atk;
+    armor                 = arm;
+    isAlive               = (currentHealth > 0);
+}
+
 // Drink a consumable from the bag. Returns true if something was consumed.
 bool Player::useItemFromBag(int index) {
     if (!isAlive) return false;

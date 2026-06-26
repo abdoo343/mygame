@@ -379,6 +379,19 @@ int main() {
     bool  sfxWasDashing   = false;
     float prevVelY        = 0.0f;
 
+    // ── Focus / Soul (Hollow-Knight style heal) ────────────────────────────────
+    // Landing hits charges SOUL; holding F while grounded and still channels it
+    // into a heal. The channel is interruptible — moving, leaving the ground, or
+    // taking a hit cancels it, so healing is a deliberate, risky commitment.
+    int   soul          = 0;
+    const int SOUL_MAX      = 99;
+    const int SOUL_PER_HIT  = 11;   // gained per landed hit (enemy or boss)
+    const int FOCUS_COST    = 33;   // soul spent per heal
+    const int FOCUS_HEAL    = 25;   // HP restored (one mask)
+    float focusTimer    = 0.0f;
+    const float FOCUS_TIME  = 0.9f; // channel time to complete a heal
+    float focusFlashTimer = 0.0f;   // brief burst on a completed heal
+
     // Respawn anchor for the active level. Defaults to the level's player spawn
     // (set in spawnInto) and advances to a checkpoint once one is touched.
     Vector2 respawnPoint    = {0.0f, 0.0f};
@@ -493,6 +506,10 @@ int main() {
             sfxWasAttacking = player.isAttacking();
             sfxWasDashing   = player.isDashing();
             prevVelY        = player.velocity.y;
+
+            // HP at the top of damage resolution — used below so a hit this frame
+            // can cancel an in-progress Focus channel.
+            int hpAtFrameStart = player.stats ? player.stats->getCurrentHealth() : 0;
 
             // ── Spikes: contact damage + bounce to last safe footing ────────────
             // A slightly inset probe so a graze along the edge doesn't trigger;
@@ -654,6 +671,7 @@ int main() {
                         player.attackHitLanded = true;
                         hitStopTimer = fmaxf(hitStopTimer, 0.045f);   // brief impact freeze on a clean nail hit
                         audio.play(e.alive() ? Sfx::ENEMY_HIT : Sfx::ENEMY_DIE);
+                        if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
 
                         // Kill -> award XP, then roll for a loot drop
                         if (!e.alive() && player.stats) {
@@ -697,6 +715,7 @@ int main() {
                 hitStopTimer = fmaxf(hitStopTimer, 0.05f);
                 addShake(crit ? 7.0f : 4.0f, 0.16f);
                 audio.play(Sfx::BOSS_HIT);
+                if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
 
                 // Boss defeated: a big XP reward, a strong jolt, and a victory flash.
                 if (wasAlive && !boss.alive() && player.stats) {
@@ -705,6 +724,34 @@ int main() {
                     addShake(16.0f, 0.55f);
                     hitStopTimer = fmaxf(hitStopTimer, 0.12f);
                     audio.play(Sfx::BOSS_DIE);
+                }
+            }
+
+            // ── Focus: hold F (grounded + still) to channel SOUL into a heal ────
+            // The channel cancels on movement, leaving the ground, attacking,
+            // dashing, parrying, or taking a hit this frame — a real commitment.
+            {
+                bool moving = IsKeyDown(KEY_A) || IsKeyDown(KEY_D) ||
+                              IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_RIGHT);
+                bool notFull = player.stats &&
+                               player.stats->getCurrentHealth() < player.stats->getMaxHealth();
+                bool hpDropped = player.stats &&
+                                 player.stats->getCurrentHealth() < hpAtFrameStart;
+                bool canFocus = IsKeyDown(KEY_F) && player.onGround && !moving &&
+                                !player.isDashing() && !player.isAttacking() &&
+                                !player.isParrying() && soul >= FOCUS_COST &&
+                                notFull && !hpDropped;
+                if (canFocus) {
+                    focusTimer += dt;
+                    if (focusTimer >= FOCUS_TIME) {
+                        soul -= FOCUS_COST;
+                        player.stats->heal(FOCUS_HEAL);
+                        focusTimer      = 0.0f;
+                        focusFlashTimer = 0.8f;
+                        audio.play(Sfx::FOCUS);
+                    }
+                } else {
+                    focusTimer = 0.0f;
                 }
             }
 
@@ -795,6 +842,8 @@ int main() {
                 player.position = respawnPoint;
                 player.velocity = {0.0f, 0.0f};
                 player.onGround = false;
+                soul       = 0;                // soul is lost on death
+                focusTimer = 0.0f;
                 resetEnemiesAndPickups(map);   // re-seed enemies / clear loot in place
                 gameState = GameState::PLAYING;
             }
@@ -897,9 +946,40 @@ int main() {
                     DrawCircleLines((int)p.position.x, (int)(p.position.y + yo), 12, {255, 255, 255, 130});
                 }
                 player.draw();
+
+                // Focus channel: a ring tightening inward as the heal charges,
+                // then a soft green burst the moment it completes.
+                Vector2 pc = { player.position.x + player.width  * 0.5f,
+                               player.position.y + player.height * 0.5f };
+                if (focusTimer > 0.0f) {
+                    float t = focusTimer / FOCUS_TIME;             // 0..1
+                    float r = 46.0f * (1.0f - t) + 18.0f;          // shrinks as it fills
+                    DrawCircleLines((int)pc.x, (int)pc.y, r,        {150, 200, 255, 200});
+                    DrawCircleLines((int)pc.x, (int)pc.y, r + 2.0f, {120, 170, 255, 120});
+                }
+                if (focusFlashTimer > 0.0f) {
+                    float a = focusFlashTimer / 0.8f;
+                    DrawCircle((int)pc.x, (int)pc.y, 40.0f * (1.0f - a) + 20.0f,
+                               {120, 230, 160, (unsigned char)(120 * a)});
+                    focusFlashTimer -= dt;
+                }
             EndMode2D();
 
             drawHUD(player, worldTheme);
+
+            // SOUL meter: charges on landed hits; hold F (grounded + still) to
+            // channel a heal. A gold tick marks the cost threshold so it's clear
+            // when there's enough to focus.
+            {
+                int sx = 20, sy = 118, sw = 120, sh = 12;
+                DrawText("SOUL", sx, sy - 16, 14, {175, 200, 255, 255});
+                DrawRectangle(sx, sy, sw, sh, {20, 25, 45, 255});
+                int filled = (int)(sw * ((float)soul / (float)SOUL_MAX));
+                DrawRectangle(sx, sy, filled, sh, {120, 180, 255, 255});
+                int costX = sx + (int)(sw * ((float)FOCUS_COST / (float)SOUL_MAX));
+                DrawRectangle(costX, sy - 2, 2, sh + 4, {255, 230, 120, 220});
+                DrawRectangleLines(sx, sy, sw, sh, {90, 110, 160, 255});
+            }
 
             // Boss HP bar: a wide bar across the top-center while the boss is alive,
             // with its name and a phase pip. Drawn in screen space (outside the
@@ -972,7 +1052,7 @@ int main() {
                 DrawText(dtxt, SCREEN_W/2 - w/2, SCREEN_H/2 + 94, 22, {220, 195, 255, 255});
             }
 
-            const char* hint = "Z/J Attack  |  X/K Parry  |  Shift Dash  |  Wall-Jump (cling + jump)  |  I Bag  |  T Theme  |  ESC Pause";
+            const char* hint = "Z/J Attack  |  X/K Parry  |  Shift Dash  |  F Focus (heal)  |  I Bag  |  T Theme  |  ESC Pause";
             DrawText(hint, SCREEN_W/2 - MeasureText(hint, 15)/2, SCREEN_H - 28, 15, {80, 70, 100, 255});
 
             if (gameState == GameState::PAUSED)    drawPauseOverlay();

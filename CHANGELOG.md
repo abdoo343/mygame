@@ -1,5 +1,19 @@
 # Changelog — Ashen Depths
 
+## [Focus — soul-channeled healing] — 2026-06-26
+A Hollow-Knight-style heal. Build clean.
+### Added
+- **SOUL** resource: every landed hit (enemy or boss) charges it, shown as a
+  meter in the HUD with a gold tick at the cost threshold.
+- **Focus** (`F`): hold while grounded and standing still to channel a heal
+  (~0.9s) that spends 33 SOUL to restore one mask (25 HP). The channel is
+  interruptible — moving, jumping, attacking, dashing, parrying, or taking a hit
+  cancels it, so healing is a deliberate, risky commitment.
+- A tightening focus ring while channeling and a soft green burst on completion;
+  `focus.wav` plays on a successful heal. SOUL is lost on death.
+
+---
+
 ## [Settings menu] — 2026-06-26
 A `SETTINGS` screen, reachable with **S** from the main menu or the pause
 overlay. Build clean.

@@ -27,6 +27,7 @@ struct Tilemap {
     Vector2               playerSpawn = {120.0f, 120.0f};
     std::vector<Vector2>  enemySpawns;     // resting top-left of ground below 'E'
     std::vector<Vector2>  checkpoints;     // {pixelX, groundTopY} of ground below 'C'
+    std::vector<Vector2>  doors;           // top-left pixel of each 'D' tile (drawn as portals)
     Vector2               bossSpawn   = {0.0f, 0.0f};   // {pixelX, groundTopY} below 'B'
     bool                  hasBoss     = false;          // true if this map placed a 'B'
 

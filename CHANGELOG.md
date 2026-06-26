@@ -1,5 +1,17 @@
 # Changelog — Ashen Depths
 
+## [V2 #11 — Portal area transitions] — 2026-06-26
+Build clean.
+### Changed
+- Area transitions are now **portals you walk into**, not a keypress on a door.
+  Standing in a 'D' tile **charges a dwell timer** (`PORTAL_DWELL` ~0.55s) and
+  then pulls you to the next area — no Up press. Tilemap now records door tile
+  positions (`doors`) so each is drawn as a **swirling glowing gate** that
+  **brightens and grows a filling core/ring** as you're pulled through; the HUD
+  shows an "Entering portal..." charge bar instead of the old "Press Up" prompt.
+
+---
+
 ## [V2 #10 — World map screen] — 2026-06-26
 Build clean.
 ### Added

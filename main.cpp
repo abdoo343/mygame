@@ -686,6 +686,8 @@ int main() {
     Vector2 lastSafePos     = {0.0f, 0.0f};
     bool    atDoor          = false;
     int     atNPC           = -1;        // index of the hub NPC in talk range, or -1
+    float   portalTimer     = 0.0f;      // dwell charge while standing in a portal
+    const float PORTAL_DWELL = 0.55f;    // seconds in the portal before it pulls you through
     const int SPIKE_DAMAGE  = 20;        // contact damage per spike touch (one mask-ish)
 
     // The player's RPG stats live in a heap Player (owns inventory/equipment);
@@ -1051,18 +1053,24 @@ int main() {
                 }
             }
 
-            // ── Doors: stand on a 'D' and press Up/W to enter ───────────────────
-            // With two handcrafted levels a door simply swaps to the *other* level
-            // (and its matching theme) at that level's player spawn. Spawning at the
-            // 'P' marker (never on a door) means there's no immediate bounce-back.
+            // ── Portals: WALK INTO a 'D' tile and dwell briefly to be pulled
+            // through to the next area (no key press — it's a portal, not a door).
+            // portalTimer charges while overlapping; at PORTAL_DWELL it fires. The
+            // 'P' spawn is never on a portal, so arriving never instantly re-triggers.
             atDoor = map->overlapsDoor(player.getRect());
-            if (atDoor && controls.pressed(Action::Up)) {
-                audio.play(Sfx::DOOR);
-                int idx    = (areaIndex(map) + 1) % AREA_COUNT;   // advance one area, wrapping
-                map        = areas[idx];
-                worldTheme = areaThemes[idx];
-                spawnInto(map);
-                atDoor = false;
+            if (atDoor) {
+                portalTimer += dt;
+                if (portalTimer >= PORTAL_DWELL) {
+                    audio.play(Sfx::DOOR);
+                    int idx    = (areaIndex(map) + 1) % AREA_COUNT;   // advance one area, wrapping
+                    map        = areas[idx];
+                    worldTheme = areaThemes[idx];
+                    spawnInto(map);
+                    atDoor      = false;
+                    portalTimer = 0.0f;
+                }
+            } else {
+                portalTimer = 0.0f;   // stepped out before it fired
             }
 
             // ── Hub NPCs: walk up + press Up/Interact to talk or open the shop ──
@@ -1576,6 +1584,26 @@ int main() {
                     DrawCircle((int)(px + 15), (int)topY - 2, 4, banner);           // finial
                 }
 
+                // Portals: a swirling gate at each 'D' tile. The one the player is
+                // charging brightens and grows a filling ring as the dwell completes.
+                for (const Vector2& d : map->doors) {
+                    float cx = d.x + map->tileSize * 0.5f;
+                    float cy = d.y + map->tileSize * 0.5f - 12.0f;
+                    float charge = atDoor ? fminf(1.0f, portalTimer / PORTAL_DWELL) : 0.0f;
+                    float wob = 4.0f * sinf((float)GetTime() * 3.0f);
+                    for (int r = 3; r >= 0; r--) {                 // layered glow rings
+                        float rad = 28.0f + r * 6.0f + wob;
+                        unsigned char a = (unsigned char)(40 + r * 10 + charge * 80);
+                        DrawCircle((int)cx, (int)cy, rad, {120, 80, 210, a});
+                    }
+                    DrawCircle((int)cx, (int)cy, 18.0f + wob * 0.5f, {180, 150, 255, 180});
+                    DrawCircleLines((int)cx, (int)cy, 30.0f, {210, 190, 255, 220});
+                    if (charge > 0.0f) {   // a brightening core as it pulls you in
+                        DrawCircle((int)cx, (int)cy, 14.0f * charge + 4.0f,
+                                   {235, 220, 255, (unsigned char)(220 * charge)});
+                    }
+                }
+
                 for (const EnemyEntity& e : enemies) e.draw();
                 if (boss.active) boss.draw();   // boss + its projectiles/shockwave
 
@@ -1732,12 +1760,15 @@ int main() {
                 abilityFlashTimer -= dt;
             }
 
-            // Door entry prompt: shown while standing on a door during live play.
+            // Portal prompt + charge bar: shown while standing in a portal.
             if (atDoor && gameState == GameState::PLAYING) {
-                const char* dtxt = "Press  UP / W  to enter";
+                const char* dtxt = "Entering portal...";
                 int w = MeasureText(dtxt, 22);
-                DrawRectangle(SCREEN_W/2 - w/2 - 14, SCREEN_H/2 + 88, w + 28, 36, {20, 12, 35, 200});
+                DrawRectangle(SCREEN_W/2 - w/2 - 14, SCREEN_H/2 + 88, w + 28, 48, {20, 12, 35, 200});
                 DrawText(dtxt, SCREEN_W/2 - w/2, SCREEN_H/2 + 94, 22, {220, 195, 255, 255});
+                float c = fminf(1.0f, portalTimer / PORTAL_DWELL);
+                DrawRectangle(SCREEN_W/2 - w/2, SCREEN_H/2 + 122, (int)(w * c), 8, {190, 160, 255, 255});
+                DrawRectangleLines(SCREEN_W/2 - w/2, SCREEN_H/2 + 122, w, 8, {120, 110, 160, 255});
             }
 
             const char* hint = "Space Jump | J/LMB Attack (+Down Pogo) | K/RMB Parry | Shift Dash | F Focus | I Bag | C Charms | M Map | ESC Pause";

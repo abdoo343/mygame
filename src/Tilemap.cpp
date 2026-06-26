@@ -55,6 +55,7 @@ bool Tilemap::loadFromFile(const std::string& path) {
     tiles.assign((size_t)width * height, TileType::EMPTY);
     enemySpawns.clear();
     checkpoints.clear();
+    doors.clear();
     hasBoss = false;
 
     for (int y = 0; y < height; y++) {
@@ -69,6 +70,7 @@ bool Tilemap::loadFromFile(const std::string& path) {
                     break;
                 case 'D':
                     tiles[(size_t)y * width + x] = TileType::DOOR;
+                    doors.push_back({ x * tileSize, y * tileSize });   // for portal rendering
                     break;
                 case 'P':
                     playerSpawn = { x * tileSize, y * tileSize };

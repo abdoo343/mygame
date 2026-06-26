@@ -196,6 +196,8 @@ int main() {
     PlayerEntity player;
     std::vector<EnemyEntity> enemies;
     float parryFlashTimer = 0.0f;
+    float xpFlashTimer    = 0.0f;   // brief "+N XP" popup on a kill
+    int   xpFlashAmt      = 0;
 
     // The player's RPG stats live in a heap Player (owns inventory/equipment);
     // PlayerEntity holds a non-owning pointer to it (composition).
@@ -297,6 +299,14 @@ int main() {
                         int  dmg  = player.stats ? player.stats->rollAttackDamage(crit) : 1;
                         e.receiveDamage(dmg);
                         player.attackHitLanded = true;
+
+                        // Kill -> award XP (loot pickup is dropped in the Phase 6 block)
+                        if (!e.alive() && player.stats) {
+                            int gained = e.getXP();
+                            player.stats->gainExperience(gained);
+                            xpFlashTimer = 1.2f;
+                            xpFlashAmt   = gained;
+                        }
                         break;   // one enemy per swing
                     }
                 }
@@ -353,6 +363,14 @@ int main() {
                 DrawText(ptxt, SCREEN_W/2 - MeasureText(ptxt, 28)/2, SCREEN_H/2 - 90, 28,
                          {160, 220, 255, (unsigned char)(255.0f * alpha)});
                 parryFlashTimer -= dt;
+            }
+
+            // XP gain popup (near the stats readout, top-left)
+            if (xpFlashTimer > 0.0f) {
+                float a = xpFlashTimer / 1.2f;
+                DrawText(TextFormat("+%d XP", xpFlashAmt), 20, 96, 18,
+                         {255, 230, 120, (unsigned char)(255.0f * a)});
+                xpFlashTimer -= dt;
             }
 
             DrawText("Z/J Attack  |  X/K Parry  |  T Theme  |  ESC Pause",

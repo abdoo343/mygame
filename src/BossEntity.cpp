@@ -172,9 +172,12 @@ void BossEntity::update(float dt, const Tilemap& map, Vector2 playerCenter) {
             velocity.y += gravity * dt;
             collideWithMap(dt, map);
             if (velocity.x == 0.0f) stateTimer = fminf(stateTimer, 0.05f);  // hit a wall: bail early
+            if (stateTimer <= 0.0f) { state = BossState::RECOVER; stateTimer = recoverTime; }
         } else if (attack == BossAttack::SLAM) {
-            // While airborne, keep falling; the FIRST grounded frame plants a
-            // shockwave that expands outward along the floor it landed on.
+            // The leap (~0.75s) outlasts attackTime, so SLAM must NOT time out
+            // while airborne — it stays in ATTACK until the FIRST grounded frame,
+            // which plants the expanding shockwave, then recovers. A long safety
+            // cap covers the (arena-impossible) case of never landing.
             velocity.x = 0.0f;
             velocity.y += gravity * dt;
             bool wasAir = !onGround;
@@ -186,13 +189,15 @@ void BossEntity::update(float dt, const Tilemap& map, Vector2 playerCenter) {
                 shockHalfW   = width * 0.5f;          // starts under the boss
                 shockOriginX = position.x + width * 0.5f;
                 shockTopY    = position.y + height;   // the floor the body rests on
+                state        = BossState::RECOVER;
+                stateTimer   = recoverTime;
+            } else if (stateTimer <= -1.5f) {
+                state      = BossState::RECOVER;       // safety: somehow never landed
+                stateTimer = recoverTime;
             }
         } else {
             settle();   // VOLLEY: bolts already in flight; the body just holds
-        }
-        if (stateTimer <= 0.0f) {
-            state      = BossState::RECOVER;
-            stateTimer = recoverTime;
+            if (stateTimer <= 0.0f) { state = BossState::RECOVER; stateTimer = recoverTime; }
         }
         return;
     }

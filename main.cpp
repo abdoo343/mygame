@@ -92,8 +92,13 @@ static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
     int mx  = player.stats ? player.stats->getMaxHealth()     : 0;
     int totalMasks  = mx / HP_PER_MASK; if (totalMasks < 1) totalMasks = 1;
     int filledMasks = (cur + HP_PER_MASK - 1) / HP_PER_MASK;   // ceil
+    // Cap the icon row so a high-Vitality run can't push masks into the
+    // top-center boss HP bar; the exact "cur / max" readout below is the
+    // source of truth past the cap.
+    const int MAX_MASK_ICONS = 8;
+    int shownMasks = totalMasks > MAX_MASK_ICONS ? MAX_MASK_ICONS : totalMasks;
 
-    for (int i = 0; i < totalMasks; i++) {
+    for (int i = 0; i < shownMasks; i++) {
         bool full  = (i < filledMasks);
         Color fill = full ? (Color){200, 60, 60, 255} : (Color){50, 30, 30, 255};
         DrawCircle(32 + i * 38, 32, 14, fill);
@@ -104,7 +109,7 @@ static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
     // Dash-cooldown pip: trailing the mask row, lit blue when the dash is
     // ready and dimmed while it recharges.
     bool dashReady = player.dashCooldownTimer <= 0.0f;
-    int  pipX      = 32 + totalMasks * 38;
+    int  pipX      = 32 + shownMasks * 38;
     DrawCircle(pipX, 32, 8, dashReady ? (Color){120, 200, 255, 255} : (Color){45, 60, 80, 255});
     DrawCircleLines(pipX, 32, 8, {200, 220, 255, 200});
 
@@ -456,6 +461,12 @@ int main() {
                     if (boss.isLungeActive() &&
                         CheckCollisionRecs(boss.lungeHitbox(), player.getRect()))
                         bossHit(boss.contactDamage, boss.swingHit);
+
+                    // Slam descent: the falling body crushes on contact, before it
+                    // lands and spawns the shockwave (also one hit, swingHit guard).
+                    if (boss.isSlamFalling() &&
+                        CheckCollisionRecs(boss.rect(), player.getRect()))
+                        bossHit(boss.slamDamage, boss.swingHit);
 
                     // Shockwave: one tick per wave (guarded by boss.shockHit).
                     if (boss.shockActive &&

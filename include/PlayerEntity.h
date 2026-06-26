@@ -81,6 +81,7 @@ struct PlayerEntity {
     float dashTimer         = 0.0f;
     float dashCooldownTimer = 0.0f;
     float dashDir           = 1.0f;   // locked at dash start (+1 right, -1 left)
+    bool  airDashUsed       = false;  // one air-dash per airtime; reset on landing
 
     // --- Wall cling + wall jump (Hollow-Knight style) ---
     // Sensing: collideWithMap probes either side of the body each frame and sets

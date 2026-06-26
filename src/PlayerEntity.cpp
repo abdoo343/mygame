@@ -42,16 +42,19 @@ void PlayerEntity::handleInput() {
 
     velocity.x = 0.0f;
 
-    // Dash: Left-Shift or L. Usable from ground or air, off cooldown, not
-    // already dashing. Locks the burst to the current facing direction.
+    // Dash: Left-Shift or L. Off cooldown, not already dashing, and — in the air —
+    // only ONCE per airtime (airDashUsed), so repeated air-dashes can't glide
+    // across pits by zeroing fall speed each time. Locks to the current facing.
     if ((IsKeyPressed(KEY_LEFT_SHIFT) || IsKeyPressed(KEY_L)) &&
-        dashCooldownTimer <= 0.0f) {
+        dashCooldownTimer <= 0.0f && (onGround || !airDashUsed)) {
         dashTimer         = dashDuration;
         dashCooldownTimer = dashCooldown;
         dashDir           = facingRight ? 1.0f : -1.0f;
         velocity.x        = dashDir * dashSpeed;
         velocity.y        = 0.0f;
         action            = PlayerAction::DASHING;
+        if (!onGround) airDashUsed = true;   // consume the single mid-air dash
+        wallJumpLockTimer = 0.0f;            // a dash cancels any wall-jump lockout
         return;   // dash overrides every other action this frame
     }
 
@@ -157,8 +160,8 @@ void PlayerEntity::handleInput() {
 }
 
 void PlayerEntity::applyPhysics(float dt) {
-    // Coyote window
-    if (onGround) coyoteTimer = coyoteTime;
+    // Coyote window (landing also refreshes the single air-dash)
+    if (onGround) { coyoteTimer = coyoteTime; airDashUsed = false; }
     else          coyoteTimer -= dt;
 
     // Countdown all timers
@@ -305,8 +308,9 @@ void PlayerEntity::collideWithMap(float dt, const Tilemap& map) {
     // of the body across its vertical mid-span (a few samples between the top
     // and bottom edges) and flag whichever side touches a solid tile. These
     // flags are consumed next frame by handleInput/applyPhysics (1-frame
-    // latency, imperceptible at 60 FPS). Map-edge OOB counts as solid via
-    // blocks(), so the level boundary acts as a clingable wall too.
+    // latency, imperceptible at 60 FPS). We sense only REAL solid tiles
+    // (map.isSolid), NOT the out-of-bounds map edge — otherwise the level
+    // boundary would be clingable and the player could wall-jump up it forever.
     touchingWallLeft  = false;
     touchingWallRight = false;
     {
@@ -317,8 +321,8 @@ void PlayerEntity::collideWithMap(float dt, const Tilemap& map) {
                               position.y + height - 6.0f };
         for (float y : ys) {
             int ty = (int)floorf(y / ts);
-            if (blocks(map, leftTx,  ty)) touchingWallLeft  = true;
-            if (blocks(map, rightTx, ty)) touchingWallRight = true;
+            if (map.isSolid(leftTx,  ty)) touchingWallLeft  = true;
+            if (map.isSolid(rightTx, ty)) touchingWallRight = true;
         }
     }
 }

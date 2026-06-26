@@ -134,6 +134,12 @@ struct BossEntity {
     bool isLungeActive() const {
         return state == BossState::ATTACK && attack == BossAttack::LUNGE;
     }
+    // The falling body crushes on contact during a SLAM descent (before it lands
+    // and spawns the shockwave). One hit per slam, guarded by swingHit in main.
+    bool isSlamFalling() const {
+        return state == BossState::ATTACK && attack == BossAttack::SLAM &&
+               !onGround && velocity.y > 0.0f;
+    }
 
     // --- Lifecycle ---
     void receiveDamage(int dmg);

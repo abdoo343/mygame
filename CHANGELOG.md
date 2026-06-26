@@ -1,5 +1,22 @@
 # Changelog — Ashen Depths
 
+## [Fix — Fullscreen on Wayland/Linux + virtual-resolution scaling] — 2026-06-26
+Build clean.
+### Fixed
+- **Fullscreen now works on Wayland/Linux (Arch).** Replaced the real GLFW
+  exclusive `ToggleFullscreen()` — which routinely fails to grab the monitor on
+  Wayland compositors (black screen / no resize) — with **borderless windowed
+  mode** (`ToggleBorderlessWindowed`, via a new idempotent `setFullscreen(bool)`
+  helper that only toggles when the state actually differs).
+### Changed
+- The whole game now renders into a fixed **1280x720 virtual-resolution render
+  target**, then blits it **scaled and letterboxed** to the real window. So when
+  the window grows to the monitor (fullscreen/borderless), the world and the
+  fixed-coordinate HUD scale up to fill the screen instead of being stuck in a
+  corner. Bilinear filtering on the upscale; aspect ratio preserved (16:9).
+
+---
+
 ## [V2 #3 — Boko: the pogo bounce] — 2026-06-26
 Build clean.
 ### Added

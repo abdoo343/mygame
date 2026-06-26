@@ -232,6 +232,19 @@ static void drawInventoryScreen(const PlayerEntity& player) {
     DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 56, 18, {170, 170, 190, 255});
 }
 
+// ── Fullscreen (borderless windowed) ─────────────────────────────────────────
+// Use BORDERLESS windowed mode rather than the real GLFW exclusive fullscreen
+// (ToggleFullscreen): on Wayland/Linux the exclusive path frequently fails to
+// grab the monitor (black screen / no resize / focus loss), whereas borderless
+// just sizes the window to the monitor and drops the border, which every
+// compositor honours. Idempotent: only toggles when the desired state differs
+// from the current FLAG_BORDERLESS_WINDOWED_MODE, so it's safe to call at
+// startup and on every user toggle.
+static void setFullscreen(bool on) {
+    bool isBorderless = IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE);
+    if (on != isBorderless) ToggleBorderlessWindowed();
+}
+
 // ── Settings screen (volume / fullscreen; opened from menu or pause) ──────────
 static void drawSettingsScreen(const AudioManager& audio, bool fullscreen, int sel) {
     DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {8, 6, 18, 215});
@@ -304,6 +317,16 @@ int main() {
     InitWindow(SCREEN_W, SCREEN_H, GAME_TITLE);
     SetTargetFPS(TARGET_FPS);
 
+    // Virtual-resolution render target. The whole game is drawn at a fixed
+    // SCREEN_W x SCREEN_H into this texture, then blitted (scaled, letterboxed)
+    // to the actual window. This is what makes fullscreen correct: in borderless
+    // mode the window grows to the monitor, but the game keeps rendering at its
+    // design resolution and we just stretch the final image to fit — no UI/HUD
+    // (which is laid out in fixed 1280x720 coordinates) ends up bunched in a
+    // corner. Bilinear filtering keeps the upscale from looking blocky.
+    RenderTexture2D screenTarget = LoadRenderTexture(SCREEN_W, SCREEN_H);
+    SetTextureFilter(screenTarget.texture, TEXTURE_FILTER_BILINEAR);
+
     AudioManager audio;
     audio.init();   // no-op-safe if there's no audio device
 
@@ -339,7 +362,7 @@ int main() {
 
     loadSettings();
     audio.applyMusicVolume();
-    if (fullscreen && !IsWindowFullscreen()) ToggleFullscreen();
+    if (fullscreen) setFullscreen(true);   // borderless — reliable on Wayland
 
     PlayerEntity player;
     std::vector<EnemyEntity> enemies;
@@ -999,7 +1022,7 @@ int main() {
             } else if (settingsSel == 2) {          // Mute toggle
                 if (left || right) { audio.muted = !audio.muted; audio.applyMusicVolume(); audio.play(Sfx::UI_MOVE); }
             } else if (settingsSel == 3) {          // Fullscreen toggle
-                if (left || right) { fullscreen = !fullscreen; ToggleFullscreen(); audio.play(Sfx::UI_CONFIRM); }
+                if (left || right) { fullscreen = !fullscreen; setFullscreen(fullscreen); audio.play(Sfx::UI_CONFIRM); }
             } else if (settingsSel == 4) {          // Back
                 if (IsKeyPressed(KEY_ENTER)) { saveSettings(); audio.play(Sfx::UI_CONFIRM); gameState = settingsReturn; }
             }
@@ -1007,7 +1030,9 @@ int main() {
         }
 
         // ── DRAW ──────────────────────────────────────────────────────────────
-        BeginDrawing();
+        // Everything renders into the fixed-size virtual target first…
+        BeginTextureMode(screenTarget);
+        ClearBackground(BLACK);
 
         if (gameState == GameState::MAIN_MENU) {
             updateDrawMainMenu(gameState, running, gameTime, hasSave);
@@ -1202,9 +1227,28 @@ int main() {
             }
         }
 
+        EndTextureMode();
+
+        // …then the virtual target is scaled to fill the real window, preserving
+        // aspect ratio with letterbox/pillarbox bars. scale picks the limiting
+        // axis so the 16:9 image never distorts; src height is negative because
+        // render textures are stored y-flipped (OpenGL origin at bottom-left).
+        BeginDrawing();
+        ClearBackground(BLACK);
+        {
+            float winW  = (float)GetScreenWidth();
+            float winH  = (float)GetScreenHeight();
+            float scale = fminf(winW / SCREEN_W, winH / SCREEN_H);
+            float dstW  = SCREEN_W * scale;
+            float dstH  = SCREEN_H * scale;
+            Rectangle src = {0.0f, 0.0f, (float)SCREEN_W, -(float)SCREEN_H};
+            Rectangle dst = {(winW - dstW) * 0.5f, (winH - dstH) * 0.5f, dstW, dstH};
+            DrawTexturePro(screenTarget.texture, src, dst, {0.0f, 0.0f}, 0.0f, WHITE);
+        }
         EndDrawing();
     }
 
+    UnloadRenderTexture(screenTarget);
     for (Pickup& p : pickups) delete p.item;   // free any drops still on the ground
 
     audio.shutdown();

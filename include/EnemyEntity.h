@@ -24,6 +24,19 @@ enum class EnemyState {
     DEAD
 };
 
+// Behavioural archetype. GROUND is the original walker; the others layer on
+// distinct movement/defence so the roster reads varied (Hollow-Knight-style):
+//   FLYER   — hovers above the player, ignores gravity, dives to strike
+//   HOPPER  — grounded but leaps toward the player to close distance
+//   ARMORED — a walker with a frontal shield that blocks nail hits from the
+//             front until a deflect / pogo breaks it; always combos
+enum class EnemyKind {
+    GROUND,
+    FLYER,
+    HOPPER,
+    ARMORED
+};
+
 struct EnemyEntity {
     // --- Position & Physics ---
     Vector2 position = {0.0f, 0.0f};
@@ -73,10 +86,26 @@ struct EnemyEntity {
     float staggerTime      = 2.4f;    // how long a posture-break keeps it open
     bool  staggered        = false;   // true during the deathblow window
 
+    // --- Archetype / variety ---
+    EnemyKind kind        = EnemyKind::GROUND;
+    float     hoverOffset = 70.0f;    // FLYER: preferred height above the player
+    float     hopTimer    = 0.0f;     // HOPPER: leap pacing
+    float     hopCooldown = 1.15f;
+    bool      shielded    = false;    // ARMORED: frontal shield up (blocks nail hits)
+    int       comboLeft   = 0;        // remaining queued follow-up strikes
+
     EnemyState state = EnemyState::PATROL;
 
     bool      alive()      const { return stats.has_value() && stats->checkAlive(); }
     bool      isStriking() const { return state == EnemyState::STRIKE; }
+
+    // A raised shield blocks a nail hit coming from the side the enemy faces
+    // (the front). Hits from behind, deflect-breaks and pogos get through.
+    bool blocksFrontalHit(float attackerCenterX) const {
+        if (!shielded) return false;
+        bool fromRight = attackerCenterX > position.x + width * 0.5f;
+        return fromRight == facingRight;   // attack comes from the facing side
+    }
 
     // Stat reads routed through the RPG layer (0 / 1 fallbacks if unseeded).
     int  getHP()           const { return stats ? stats->getCurrentHealth() : 0; }
@@ -91,6 +120,8 @@ struct EnemyEntity {
     void getStunned(float dur);
     bool addPosture(float amount);   // returns true if this push broke posture
     void breakPosture();             // enter the staggered deathblow window
+    void breakShield();              // ARMORED: drop the frontal guard
+    void updateFlyer(float dt, const Tilemap& map, Vector2 playerCenter);  // FLYER brain
     void update(float dt, const Tilemap& map, Vector2 playerCenter);
     void collideWithMap(float dt, const Tilemap& map);
     void draw() const;

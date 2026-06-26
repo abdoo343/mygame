@@ -339,18 +339,18 @@ static void drawControlsScreen(const InputMap& controls, int sel, int col, bool 
 // ── Enemy stat table (seeds the RPG Enemy behind each EnemyEntity) ────────────
 // Mirrors the terminal RPG's createEnemies() roster. Each map spawn is seeded
 // from this table by index, giving a rough difficulty ramp by spawn order.
-struct EnemySeed { int id; const char* name; int hp; int atk; int xp; };
+struct EnemySeed { int id; const char* name; int hp; int atk; int xp; EnemyKind kind; };
 static const EnemySeed ENEMY_TYPES[] = {
-    {101, "Slime",            30,  5,  10},
-    {102, "Goblin Scout",     50,  10, 15},
-    {103, "Wild Wolf",        40,  15, 20},
-    {104, "Bandit Thug",      80,  15, 25},
-    {105, "Orc Warrior",      120, 20, 35},
-    {106, "Dark Mage",        60,  30, 40},
-    {107, "Assassin",         70,  40, 50},
-    {108, "Armored Troll",    150, 25, 60},
-    {109, "Fire Demon",       130, 35, 75},
-    {110, "Dragon Hatchling", 200, 50, 100},
+    {101, "Slime",            30,  5,  10, EnemyKind::GROUND },
+    {102, "Goblin Scout",     50,  10, 15, EnemyKind::HOPPER },
+    {103, "Wild Wolf",        40,  15, 20, EnemyKind::GROUND },
+    {104, "Bandit Thug",      80,  15, 25, EnemyKind::ARMORED},
+    {105, "Orc Warrior",      120, 20, 35, EnemyKind::GROUND },
+    {106, "Dark Mage",        60,  30, 40, EnemyKind::FLYER  },
+    {107, "Assassin",         70,  40, 50, EnemyKind::HOPPER },
+    {108, "Armored Troll",    150, 25, 60, EnemyKind::ARMORED},
+    {109, "Fire Demon",       130, 35, 75, EnemyKind::FLYER  },
+    {110, "Dragon Hatchling", 200, 50, 100,EnemyKind::FLYER  },
 };
 static constexpr int ENEMY_TYPE_COUNT = (int)(sizeof(ENEMY_TYPES) / sizeof(ENEMY_TYPES[0]));
 
@@ -566,6 +566,10 @@ int main() {
             e.position = { m->enemySpawns[i].x,
                            m->enemySpawns[i].y - e.height };   // rest on the ground tile
             e.stats.emplace(s.id, s.name, 0.0f, 0.0f, 0.0f, 0.0f, s.hp, s.atk, s.xp);
+            e.kind     = s.kind;
+            e.shielded = (s.kind == EnemyKind::ARMORED);       // armored start with the guard up
+            if (s.kind == EnemyKind::FLYER) e.position.y -= 120.0f;   // start aloft
+            if (s.kind == EnemyKind::FLYER) e.detectRange = 420.0f;   // flyers see a bit farther
         }
 
         // Boss: only this map's 'B' marker activates it. Reset to full HP/phase 1
@@ -866,6 +870,7 @@ int main() {
                     bool parried = player.receiveHit(e.getAttackDamage());
                     e.strikeLanded = true;
                     if (parried) {
+                        if (e.shielded) e.breakShield();    // deflecting drops the guard
                         bool broke = e.addPosture(POSTURE_PER_DEFLECT);
                         // Shove the enemy back a touch so a deflect reads physically.
                         e.velocity.x = (e.position.x < player.position.x ? -1.0f : 1.0f) * 140.0f;
@@ -953,6 +958,21 @@ int main() {
                 for (EnemyEntity& e : enemies) {
                     if (!e.alive()) continue;
                     if (CheckCollisionRecs(player.getAttackHitbox(), e.rect())) {
+                        float pcx = player.position.x + player.width * 0.5f;
+                        // ARMORED front guard: a normal nail clangs off (no damage),
+                        // but a Boko pogo punches through and breaks the shield.
+                        if (e.blocksFrontalHit(pcx)) {
+                            if (player.isDownAttacking()) {
+                                e.breakShield();
+                                player.pogoBounce();
+                                audio.play(Sfx::PARRY);
+                            } else {
+                                audio.play(Sfx::ENEMY_HIT);   // metallic clang, no damage
+                                addShake(3.0f, 0.10f);
+                            }
+                            player.attackHitLanded = true;
+                            break;   // the swing is spent on the shield
+                        }
                         bool crit = false;
                         int  dmg  = player.stats ? player.stats->rollAttackDamage(crit) : 1;
                         // Deathblow: a staggered foe takes amplified damage on the

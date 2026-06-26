@@ -1,5 +1,23 @@
 # Changelog — Ashen Depths
 
+## [V2 #7 — Enemy variety: kinds, shields, combos] — 2026-06-26
+Build clean.
+### Added
+- **`EnemyKind`** archetypes, assigned data-driven from the seed table:
+  - **FLYER** — a gravity-free brain (`updateFlyer`) that hovers above the
+    player and dives to strike; spawns aloft, sees a little farther, flaps wings.
+  - **HOPPER** — grounded but **leaps toward the player** on a cooldown to close
+    distance (Hollow-Knight husk).
+  - **ARMORED** — a walker with a **frontal shield**: nail hits from the front
+    **clang off (no damage)**; a **deflect or a Boko pogo breaks the shield**,
+    then it's open. Steel tint + a drawn shield plate; always combos.
+- **Combos**: after a strike, enemies can chain a **faster follow-up swing**
+  (`comboLeft`) — ARMORED always, GROUND/HOPPER ~40% — which feeds the new
+  deflect/posture loop with multi-hit timing.
+- Per-archetype body colours so the roster reads at a glance.
+
+---
+
 ## [V2 #6 — Sekiro-style parry: enemy posture + stagger] — 2026-06-26
 Build clean.
 ### Added

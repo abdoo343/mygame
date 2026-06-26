@@ -1,7 +1,13 @@
 #pragma once
 #include <string>
 #include <iostream>
-#include "colors.h"
+// NOTE: colors.h is intentionally NOT included here. Its color names collide
+// with raylib's RED/GREEN/BLUE, and this header sits under the Player/Item chain
+// that the raylib entity layer now includes. The .cpp files that actually print
+// in colour include colors.h themselves. colors.h also used to drag in
+// `using namespace std;` (which is how `string` resolved here), so we bring in
+// just the one name we need explicitly instead.
+using std::string;
 
 enum ItemType {
     ITEM_WEAPON,

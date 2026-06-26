@@ -13,7 +13,7 @@ InventorySystem::~InventorySystem() {
 }
 
 bool InventorySystem::addItem(Item* newItem) {
-    if (items.size() < capacity) {
+    if ((int)items.size() < capacity) {
         items.push_back(newItem);
         cout << GREEN << "[Inventory] Added: " << CYAN << newItem->getName() << RESET << endl;
         return true;
@@ -30,7 +30,7 @@ void InventorySystem::showInventory() {
         return;
     }
 
-    for (int i = 0; i < items.size(); i++) {
+    for (int i = 0; i < (int)items.size(); i++) {
         cout << "[" << i + 1 << "] ";
         items[i]->printDetails(); 
     }
@@ -38,14 +38,14 @@ void InventorySystem::showInventory() {
 }
 
 Item* InventorySystem::getItem(int index) {
-    if (index >= 0 && index < items.size()) {
+    if (index >= 0 && index < (int)items.size()) {
         return items[index];
     }
     return nullptr; // إذا الرقم غلط نرجع فراغ
 }
 
 void InventorySystem::removeItem(int index) {
-    if (index >= 0 && index < items.size()) {
+    if (index >= 0 && index < (int)items.size()) {
         // نمسح الغرض من الحقيبة بس ما نسويله Delete، 
         // لأن ممكن البطل نقله لخانة التجهيز (اللبس).
         items.erase(items.begin() + index);

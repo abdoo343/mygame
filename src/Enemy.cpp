@@ -14,11 +14,10 @@ int Enemy::getXPReward() {
 }
 
 void Enemy::Update() {
-    if (!isAlive)
+    if (isAlive)   // QUICK WIN: condition was inverted (ran AI only when dead)
     {
         Character::Update();
 
-        //futare AI logic here
+        // future AI logic here
     }
-   
 }

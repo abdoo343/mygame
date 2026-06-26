@@ -1,4 +1,5 @@
 #include "Item.h"
+#include "colors.h"   // colour strings used by printDetails (was transitive via Item.h)
 
 Item::Item(int id, string name, string desc, ItemType type) {
     this->id = id;

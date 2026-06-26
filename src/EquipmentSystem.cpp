@@ -1,4 +1,5 @@
 #include "EquipmentSystem.h"
+#include "colors.h"   // colour strings used by showEquipment (was transitive via Item.h)
 
 // بالبداية البطل ما لابس شي (كل الخانات فارغة)
 EquipmentSystem::EquipmentSystem() {

@@ -522,7 +522,7 @@ int main() {
                 xpFlashTimer -= dt;
             }
 
-            const char* hint = "Z/J Attack  |  X/K Parry  |  Shift Dash  |  I Bag  |  T Theme  |  ESC Pause";
+            const char* hint = "Z/J Attack  |  X/K Parry  |  Shift Dash  |  Wall-Jump (cling + jump)  |  I Bag  |  T Theme  |  ESC Pause";
             DrawText(hint, SCREEN_W/2 - MeasureText(hint, 15)/2, SCREEN_H - 28, 15, {80, 70, 100, 255});
 
             if (gameState == GameState::PAUSED)    drawPauseOverlay();

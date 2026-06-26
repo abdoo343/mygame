@@ -13,7 +13,8 @@ enum class PlayerAction {
     FALLING,
     ATTACKING,
     PARRYING,
-    DASHING
+    DASHING,
+    WALL_SLIDING
 };
 
 // All real-time physics and rendering data for the player.
@@ -72,6 +73,26 @@ struct PlayerEntity {
     float dashTimer         = 0.0f;
     float dashCooldownTimer = 0.0f;
     float dashDir           = 1.0f;   // locked at dash start (+1 right, -1 left)
+
+    // --- Wall cling + wall jump (Hollow-Knight style) ---
+    // Sensing: collideWithMap probes either side of the body each frame and sets
+    // touchingWallLeft/Right; handleInput/applyPhysics read last frame's flags
+    // (1-frame latency, which is imperceptible at 60 FPS). When airborne and
+    // holding into a touched wall, the player clings and slides slowly; a jump
+    // then launches off the wall in the opposite direction with a brief input
+    // lockout so the push-off arc reads instead of being cancelled by air control.
+    bool  touchingWallLeft  = false;
+    bool  touchingWallRight = false;
+    bool  wallSliding       = false;   // decided in handleInput from input + wall flags
+    int   wallDir           = 0;       // wall side while sliding: -1 left, +1 right
+
+    float wallSlideSpeed    = 110.0f;     // capped descent speed while clinging
+    float wallJumpForceY    = -1050.0f;   // upward launch off a wall
+    float wallJumpForceX    = 380.0f;     // sideways push away from the wall
+    float wallCoyote        = 0.10f;      // grace to still wall-jump just after letting go
+    float wallCoyoteTimer   = 0.0f;
+    float wallJumpLock      = 0.18f;      // lockout: input can't overwrite velocity.x
+    float wallJumpLockTimer = 0.0f;
 
     bool isAttacking() const { return attackTimer > 0.0f; }
     bool isParrying()  const { return parryTimer  > 0.0f; }

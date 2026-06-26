@@ -57,13 +57,16 @@ void PlayerEntity::handleInput() {
     // mid-attack (you commit to the direction you started the nail in).
     bool canFlip = !isAttacking();
 
-    if (IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT)) {
+    bool pressLeft  = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT);
+    bool pressRight = IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT);
+
+    if (pressLeft) {
         velocity.x  = -moveSpeed;
         if (canFlip) facingRight = false;
         if (onGround && !isAttacking() && !isParrying())
             action = PlayerAction::RUNNING;
     }
-    if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) {
+    if (pressRight) {
         velocity.x  = moveSpeed;
         if (canFlip) facingRight = true;
         if (onGround && !isAttacking() && !isParrying())
@@ -72,12 +75,49 @@ void PlayerEntity::handleInput() {
     if (velocity.x == 0.0f && onGround && !isAttacking() && !isParrying())
         action = PlayerAction::IDLE;
 
+    // Wall cling decision (uses LAST frame's wall flags — 1-frame latency is
+    // fine at 60 FPS). The player clings when airborne, not dashing, and holding
+    // INTO a touched wall (A into a left wall, or D into a right wall). The cap
+    // on fall speed itself lives in applyPhysics, which reads `wallSliding`.
+    wallSliding = false;
+    if (!onGround && !isDashing()) {
+        if (pressLeft && touchingWallLeft) {
+            wallSliding = true;
+            wallDir     = -1;
+            if (canFlip) facingRight = false;   // face the wall
+        } else if (pressRight && touchingWallRight) {
+            wallSliding = true;
+            wallDir     = +1;
+            if (canFlip) facingRight = true;    // face the wall
+        }
+    }
+    if (wallSliding) {
+        wallCoyoteTimer = wallCoyote;           // refill grace each clinging frame
+        if (!isAttacking() && !isParrying())
+            action = PlayerAction::WALL_SLIDING;
+    }
+
     // Jump buffer
     if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP))
         jumpBufTimer = jumpBuffer;
 
-    bool canJump = onGround || coyoteTimer > 0.0f;
-    if (canJump && jumpBufTimer > 0.0f) {
+    // Wall jump takes priority over the ground/coyote jump: launching off a wall
+    // requires being airborne with a live cling (or its coyote grace), which the
+    // ground jump never is, so the two paths can't both fire and double-jump.
+    bool canWallJump = !onGround && !isDashing() && (wallSliding || wallCoyoteTimer > 0.0f);
+    bool canJump     = onGround || coyoteTimer > 0.0f;
+
+    if (canWallJump && jumpBufTimer > 0.0f) {
+        velocity.y       = wallJumpForceY;
+        velocity.x       = -wallDir * wallJumpForceX;   // push away from the wall
+        facingRight      = (wallDir < 0);               // face the launch direction
+        jumpBufTimer     = 0.0f;
+        wallSliding      = false;
+        wallCoyoteTimer  = 0.0f;
+        wallJumpLockTimer = wallJumpLock;               // hold off air control briefly
+        if (!isAttacking() && !isParrying())
+            action = PlayerAction::JUMPING;
+    } else if (canJump && jumpBufTimer > 0.0f) {
         velocity.y   = jumpForce;
         onGround     = false;
         coyoteTimer  = 0.0f;
@@ -85,6 +125,12 @@ void PlayerEntity::handleInput() {
         if (!isAttacking() && !isParrying())
             action = PlayerAction::JUMPING;
     }
+
+    // During the wall-jump lockout, left/right input must NOT overwrite the
+    // push-off horizontal velocity, or the arc would collapse instantly. Restore
+    // the launch velocity that the move keys above clobbered this frame.
+    if (wallJumpLockTimer > 0.0f)
+        velocity.x = -wallDir * wallJumpForceX;
 
     bool jumpHeld = IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_W) || IsKeyDown(KEY_UP);
     if (!jumpHeld && velocity.y < -400.0f)
@@ -122,6 +168,8 @@ void PlayerEntity::applyPhysics(float dt) {
     if (hitFlashTimer       > 0.0f) hitFlashTimer       -= dt;
     if (dashTimer           > 0.0f) dashTimer           -= dt;
     if (dashCooldownTimer   > 0.0f) dashCooldownTimer   -= dt;
+    if (wallCoyoteTimer     > 0.0f) wallCoyoteTimer     -= dt;
+    if (wallJumpLockTimer   > 0.0f) wallJumpLockTimer   -= dt;
 
     // Restore action when attack/parry/dash windows expire
     auto restoreAction = [this]() -> PlayerAction {
@@ -132,6 +180,8 @@ void PlayerEntity::applyPhysics(float dt) {
     if (attackTimer <= 0.0f && action == PlayerAction::ATTACKING) action = restoreAction();
     if (parryTimer  <= 0.0f && action == PlayerAction::PARRYING)  action = restoreAction();
     if (dashTimer   <= 0.0f && action == PlayerAction::DASHING)   action = restoreAction();
+    // A cling that ended (let go, landed, or jumped off) falls back to fall/idle.
+    if (!wallSliding && action == PlayerAction::WALL_SLIDING)     action = restoreAction();
 
     // Gravity is suspended for the whole dash so the burst stays flat and snappy.
     if (!onGround && !isDashing()) {
@@ -139,8 +189,14 @@ void PlayerEntity::applyPhysics(float dt) {
         // intentional instead of floaty (a classic Hollow-Knight-style tweak).
         float g = (velocity.y > 0.0f) ? gravity * 1.35f : gravity;
         velocity.y += g * dt;
-        if (velocity.y > 0.0f && action != PlayerAction::ATTACKING && action != PlayerAction::PARRYING)
+        if (velocity.y > 0.0f && action != PlayerAction::ATTACKING &&
+            action != PlayerAction::PARRYING && action != PlayerAction::WALL_SLIDING)
             action = PlayerAction::FALLING;
+
+        // Clinging to a wall: cap the descent so the player slides slowly down it
+        // instead of free-falling (decision made in handleInput from input + flags).
+        if (wallSliding && velocity.y > wallSlideSpeed)
+            velocity.y = wallSlideSpeed;
     }
     // NOTE: position movement + onGround reset now happen in collideWithMap()
 }
@@ -241,6 +297,27 @@ void PlayerEntity::collideWithMap(float dt, const Tilemap& map) {
         for (int tx = x0; tx <= x1; tx++)
             if (blocks(map, tx, ty)) { onGround = true; break; }
     }
+
+    // Wall sensing for the cling/wall-jump system. Probe 1px outside each side
+    // of the body across its vertical mid-span (a few samples between the top
+    // and bottom edges) and flag whichever side touches a solid tile. These
+    // flags are consumed next frame by handleInput/applyPhysics (1-frame
+    // latency, imperceptible at 60 FPS). Map-edge OOB counts as solid via
+    // blocks(), so the level boundary acts as a clingable wall too.
+    touchingWallLeft  = false;
+    touchingWallRight = false;
+    {
+        int leftTx  = (int)floorf((position.x - 1.0f)         / ts);
+        int rightTx = (int)floorf((position.x + width + 1.0f) / ts);
+        const float ys[3] = { position.y + 6.0f,
+                              position.y + height * 0.5f,
+                              position.y + height - 6.0f };
+        for (float y : ys) {
+            int ty = (int)floorf(y / ts);
+            if (blocks(map, leftTx,  ty)) touchingWallLeft  = true;
+            if (blocks(map, rightTx, ty)) touchingWallRight = true;
+        }
+    }
 }
 
 // ── Visual constants ──────────────────────────────────────────────────────────
@@ -319,6 +396,21 @@ void PlayerEntity::draw() const {
                         r, {160, 220, 255, a});
         DrawCircleLines((int)(position.x + width * 0.5f), (int)(position.y + height * 0.5f),
                         r * 0.65f, {160, 220, 255, (unsigned char)(a / 2)});
+    }
+
+    // Wall-slide friction sparks: a couple of small dust flecks on the wall side,
+    // animated by position so they flicker up the contact edge as we slide down.
+    if (action == PlayerAction::WALL_SLIDING) {
+        float wallX = (wallDir < 0) ? position.x : position.x + width;  // contact edge
+        for (int i = 0; i < 3; i++) {
+            // Stagger the flecks along the body and let position drive the wiggle
+            // so they shimmer without needing a dedicated timer.
+            float fy = position.y + 10.0f + (float)i * (height - 18.0f) / 2.0f;
+            float wob = sinf((position.y + (float)i * 17.0f) * 0.25f) * 2.0f;
+            DrawCircle((int)(wallX + wob), (int)fy, 2, {210, 220, 255, 150});
+        }
+        DrawLineEx({wallX, position.y + 8.0f}, {wallX, position.y + height - 8.0f},
+                   2.0f, {180, 200, 255, 90});
     }
 
     // Damage flash

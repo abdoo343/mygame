@@ -50,6 +50,12 @@ bool Tilemap::loadFromFile(const std::string& path) {
                 case '#':
                     tiles[(size_t)y * width + x] = TileType::SOLID;
                     break;
+                case '^':
+                    tiles[(size_t)y * width + x] = TileType::SPIKE;
+                    break;
+                case 'D':
+                    tiles[(size_t)y * width + x] = TileType::DOOR;
+                    break;
                 case 'P':
                     playerSpawn = { x * tileSize, y * tileSize };
                     break;
@@ -110,17 +116,39 @@ void Tilemap::draw(Color fill, Color edge, Vector2 camTarget,
     const int   t  = 3;             // highlight thickness in pixels
     for (int ty = minY; ty <= maxY; ty++) {
         for (int tx = minX; tx <= maxX; tx++) {
-            if (!isSolid(tx, ty)) continue;
+            TileType tt = at(tx, ty);
+            if (tt == TileType::EMPTY) continue;
             Rectangle r = tileRect(tx, ty);
             int rx = (int)r.x, ry = (int)r.y;
-            DrawRectangleRec(r, fill);
-            // Highlight only the faces exposed to empty space, one thin strip
-            // each, so a solid mass shows a clean outline (cheap: at most four
-            // DrawRectangle calls per tile, skipped where a neighbour is solid).
-            if (!isSolid(tx, ty - 1)) DrawRectangle(rx,            ry,            ts, t,  edge);  // top
-            if (!isSolid(tx, ty + 1)) DrawRectangle(rx,            ry + ts - t,   ts, t,  edge);  // bottom
-            if (!isSolid(tx - 1, ty)) DrawRectangle(rx,            ry,            t,  ts, edge);  // left
-            if (!isSolid(tx + 1, ty)) DrawRectangle(rx + ts - t,   ry,            t,  ts, edge);  // right
+
+            if (tt == TileType::SOLID) {
+                DrawRectangleRec(r, fill);
+                // Highlight only the faces exposed to empty space, one thin strip
+                // each, so a solid mass shows a clean outline (cheap: at most four
+                // DrawRectangle calls per tile, skipped where a neighbour is solid).
+                if (!isSolid(tx, ty - 1)) DrawRectangle(rx,          ry,          ts, t,  edge);  // top
+                if (!isSolid(tx, ty + 1)) DrawRectangle(rx,          ry + ts - t, ts, t,  edge);  // bottom
+                if (!isSolid(tx - 1, ty)) DrawRectangle(rx,          ry,          t,  ts, edge);  // left
+                if (!isSolid(tx + 1, ty)) DrawRectangle(rx + ts - t, ry,          t,  ts, edge);  // right
+            }
+            else if (tt == TileType::SPIKE) {
+                // A row of upward triangles on a dark base.
+                DrawRectangle(rx, ry + ts - 6, ts, 6, {40, 40, 48, 255});
+                const int   spikes = 4;
+                const float sw     = tileSize / spikes;
+                for (int s2 = 0; s2 < spikes; s2++) {
+                    float x0 = r.x + s2 * sw;
+                    Vector2 top = { x0 + sw * 0.5f, r.y + 8.0f };
+                    Vector2 bl  = { x0,             r.y + tileSize };
+                    Vector2 br  = { x0 + sw,        r.y + tileSize };
+                    DrawTriangle(top, bl, br, {150, 150, 165, 255});
+                }
+            }
+            else if (tt == TileType::DOOR) {
+                DrawRectangleRec(r, {70, 45, 110, 255});
+                DrawRectangleLinesEx(r, 2.0f, {200, 170, 255, 255});
+                DrawCircle(rx + ts / 2, ry + ts / 2, 4, {235, 210, 255, 255});  // keyhole glow
+            }
         }
     }
 }

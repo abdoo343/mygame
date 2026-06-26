@@ -3,15 +3,17 @@
 #include <vector>
 #include <string>
 
-// A single cell in the grid. Extend this later (SPIKE, DOOR, LADDER...).
+// A single cell in the grid.
 enum class TileType {
     EMPTY = 0,
-    SOLID
+    SOLID,
+    SPIKE,   // hazard tile (non-blocking; contact damage is a Backlog hook)
+    DOOR     // area-transition marker (non-blocking; transitions are Backlog)
 };
 
 // Grid-based level. Loaded from a plain-text file where:
-//   '#' = solid tile
-//   '.' = empty
+//   '#' = solid tile          '^' = spike hazard
+//   '.' = empty               'D' = door (area transition)
 //   'P' = player spawn  (cell itself becomes empty)
 //   'E' = enemy spawn   (cell itself becomes empty)
 struct Tilemap {
@@ -26,6 +28,8 @@ struct Tilemap {
     // --- Queries ---
     TileType  at(int tx, int ty) const;
     bool      isSolid(int tx, int ty) const;
+    bool      isSpike(int tx, int ty) const { return at(tx, ty) == TileType::SPIKE; }
+    bool      isDoor (int tx, int ty) const { return at(tx, ty) == TileType::DOOR;  }
     Rectangle tileRect(int tx, int ty) const;
 
     float pixelWidth()  const { return width  * tileSize; }

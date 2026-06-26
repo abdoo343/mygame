@@ -25,13 +25,12 @@ void Mount::Update() {
     }
 }
 
-void Mount::rest(float amount) 
+void Mount::rest(float amount)
 {
     currentStamina += amount;
-    if (currentStamina > maxStamina) 
-    {
-        currentStamina = maxStamina;
-        cout << YELLOW << "[Mount] " << GREEN << name << " rested/ate. current stamina: ";
-        cout  << currentStamina << YELLOW << "/" << GREEN << maxStamina << RESET << endl;
-    }
+    if (currentStamina > maxStamina)        // QUICK WIN: clamp only clamps;
+        currentStamina = maxStamina;        // the message now prints on every rest
+
+    cout << YELLOW << "[Mount] " << GREEN << name << " rested/ate. current stamina: ";
+    cout  << currentStamina << YELLOW << "/" << GREEN << maxStamina << RESET << endl;
 }

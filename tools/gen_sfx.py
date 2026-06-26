@@ -187,7 +187,13 @@ def main():
               drone(73.42, 8.0, [(1, 0.5), (1.19, 0.22), (2, 0.16), (2.4, 0.10)],
                     vol=0.20, wobble=0.010))
 
-    print(f"Wrote {len(sfx) + 2} files to assets/sfx/")
+    # Misty Hollow (Transition): a foggy mid drone with a faintly uneasy partial —
+    # sits tonally between the warm Surface and the dark Corrupted.
+    write_wav("assets/sfx/music_transition.wav",
+              drone(92.50, 8.0, [(1, 0.5), (1.33, 0.20), (2, 0.15), (2.67, 0.08)],
+                    vol=0.20, wobble=0.007))
+
+    print(f"Wrote {len(sfx) + 3} files to assets/sfx/")
 
 if __name__ == "__main__":
     main()

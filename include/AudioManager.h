@@ -15,14 +15,15 @@ enum class Sfx {
     COUNT
 };
 
-enum class MusicTrack { NONE, SURFACE, CORRUPTED };
+enum class MusicTrack { NONE, SURFACE, TRANSITION, CORRUPTED };
 
 struct AudioManager {
     bool  ready = false;
     Sound sounds[(int)Sfx::COUNT] = {};
-    Music musicSurface   = {};
-    Music musicCorrupted = {};
-    MusicTrack current   = MusicTrack::NONE;
+    Music musicSurface    = {};
+    Music musicTransition = {};
+    Music musicCorrupted  = {};
+    MusicTrack current    = MusicTrack::NONE;
 
     // 0..1, applied per-play (SFX) and continuously (music). `muted` zeroes both
     // without losing the stored levels.

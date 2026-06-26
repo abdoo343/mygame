@@ -89,6 +89,19 @@ static void drawCorruptionParticles(float time) {
 }
 
 
+// Misty Hollow (Transition): slow drifting banks of pale grey haze — a calmer,
+// foggy counterpart to the Corrupted crimson particles.
+static void drawFog(float time) {
+    for (int i = 0; i < 10; i++) {
+        float seed = (float)(i * 197);
+        float x = fmodf(seed * 53.0f + time * 22.0f, (float)(SCREEN_W + 240)) - 120.0f;
+        float y = fmodf(seed * 29.0f, (float)SCREEN_H);
+        float r = 60.0f + 40.0f * sinf(time * 0.4f + seed);
+        unsigned char alpha = (unsigned char)(22 + 14 * sinf(time * 0.6f + seed));
+        DrawCircle((int)x, (int)y, r, {200, 205, 215, alpha});
+    }
+}
+
 // HP masks (each icon = 25 HP) + exact health & level/XP, all driven by the
 // RPG stats now living on the player via composition.
 static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
@@ -421,9 +434,20 @@ int main() {
     player.stats = playerStats.get();
 
     // Load levels (fall back to a flat default if a file is missing)
-    Tilemap surfaceMap, corruptedMap;
-    if (!surfaceMap.loadFromFile("assets/levels/surface.txt"))     surfaceMap.loadDefault();
-    if (!corruptedMap.loadFromFile("assets/levels/corrupted.txt")) corruptedMap.loadDefault();
+    Tilemap surfaceMap, transitionMap, corruptedMap;
+    if (!surfaceMap.loadFromFile("assets/levels/surface.txt"))       surfaceMap.loadDefault();
+    if (!transitionMap.loadFromFile("assets/levels/transition.txt")) transitionMap.loadDefault();
+    if (!corruptedMap.loadFromFile("assets/levels/corrupted.txt"))   corruptedMap.loadDefault();
+
+    // Ordered area progression: Surface → Misty Hollow → Corrupted Depths. A door
+    // advances one step and wraps; each area carries its own WorldTheme (palette +
+    // ambience). areaIndex() maps the live map pointer back to its slot.
+    Tilemap*   areas[3]      = { &surfaceMap, &transitionMap, &corruptedMap };
+    WorldTheme areaThemes[3] = { WorldTheme::SURFACE, WorldTheme::TRANSITION, WorldTheme::CORRUPTED };
+    auto areaIndex = [&](Tilemap* m) -> int {
+        for (int i = 0; i < 3; i++) if (areas[i] == m) return i;
+        return 0;
+    };
     Tilemap* map = &surfaceMap;
 
     // Re-seed the enemies and clear loot for a map WITHOUT touching the player
@@ -476,7 +500,7 @@ int main() {
         std::ofstream f("savegame.txt");
         if (!f.is_open()) return;
         Player* s = playerStats.get();
-        int mapId = (map == &surfaceMap) ? 0 : 1;
+        int mapId = areaIndex(map);
         f << "level "      << s->getLevel()                 << "\n"
           << "xp "         << s->getExperience()            << "\n"
           << "xpnext "     << s->getExperienceToNextLevel() << "\n"
@@ -571,8 +595,9 @@ int main() {
         if (gluck > 0) { delete s->myGear.equipTalisman(new Talisman(0,"Worn Charm","Saved", gluck)); }
 
         // World: pick the saved level + theme, spawn, then restore the checkpoint.
-        map        = (mapId == 0) ? &surfaceMap : &corruptedMap;
-        worldTheme = (mapId == 0) ? WorldTheme::SURFACE : WorldTheme::CORRUPTED;
+        if (mapId < 0 || mapId > 2) mapId = 0;
+        map        = areas[mapId];
+        worldTheme = areaThemes[mapId];
         spawnInto(map);
         soul = soulv;
         if (cp >= 0 && cp < (int)map->checkpoints.size()) {
@@ -606,8 +631,9 @@ int main() {
         if (gameState == GameState::MAIN_MENU)
             audio.playMusic(MusicTrack::CORRUPTED);
         else
-            audio.playMusic(worldTheme == WorldTheme::SURFACE
-                            ? MusicTrack::SURFACE : MusicTrack::CORRUPTED);
+            audio.playMusic(worldTheme == WorldTheme::SURFACE    ? MusicTrack::SURFACE    :
+                            worldTheme == WorldTheme::TRANSITION ? MusicTrack::TRANSITION :
+                                                                   MusicTrack::CORRUPTED);
 
         const ThemePalette& pal = THEME_PALETTES[(int)worldTheme];
 
@@ -671,9 +697,9 @@ int main() {
             atDoor = map->overlapsDoor(player.getRect());
             if (atDoor && (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W))) {
                 audio.play(Sfx::DOOR);
-                worldTheme = (map == &surfaceMap) ? WorldTheme::CORRUPTED
-                                                  : WorldTheme::SURFACE;
-                map = (map == &surfaceMap) ? &corruptedMap : &surfaceMap;
+                int idx    = (areaIndex(map) + 1) % 3;   // advance one area, wrapping
+                map        = areas[idx];
+                worldTheme = areaThemes[idx];
                 spawnInto(map);
                 atDoor = false;
             }
@@ -687,12 +713,11 @@ int main() {
             cam.target = { fminf(fmaxf(cx, halfW), maxX),
                            fminf(fmaxf(cy, halfH), maxY) };
 
-            // T key swaps theme + level
+            // T key cycles forward through the area progression (debug shortcut)
             if (IsKeyPressed(KEY_T)) {
-                worldTheme = (worldTheme == WorldTheme::SURFACE)
-                             ? WorldTheme::CORRUPTED
-                             : WorldTheme::SURFACE;
-                map = (worldTheme == WorldTheme::SURFACE) ? &surfaceMap : &corruptedMap;
+                int idx    = (areaIndex(map) + 1) % 3;
+                map        = areas[idx];
+                worldTheme = areaThemes[idx];
                 spawnInto(map);
             }
 
@@ -1031,8 +1056,8 @@ int main() {
             // Sky background (drawn outside camera so it fills screen)
             drawSky(pal.skyTop, pal.skyBot);
 
-            if (worldTheme == WorldTheme::CORRUPTED)
-                drawCorruptionParticles(gameTime);
+            if      (worldTheme == WorldTheme::CORRUPTED)  drawCorruptionParticles(gameTime);
+            else if (worldTheme == WorldTheme::TRANSITION) drawFog(gameTime);
 
             // Screen shake: jitter the (already clamped) camera target by a random
             // offset, then fade the magnitude out. Runs every drawn frame — so it

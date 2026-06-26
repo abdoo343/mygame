@@ -32,16 +32,19 @@ void AudioManager::init() {
     for (int i = 0; i < (int)Sfx::COUNT; i++)
         sounds[i] = LoadSound(SFX_FILES[i]);
 
-    musicSurface   = LoadMusicStream("assets/sfx/music_surface.wav");
-    musicCorrupted = LoadMusicStream("assets/sfx/music_corrupted.wav");
-    musicSurface.looping   = true;
-    musicCorrupted.looping = true;
+    musicSurface    = LoadMusicStream("assets/sfx/music_surface.wav");
+    musicTransition = LoadMusicStream("assets/sfx/music_transition.wav");
+    musicCorrupted  = LoadMusicStream("assets/sfx/music_corrupted.wav");
+    musicSurface.looping    = true;
+    musicTransition.looping = true;
+    musicCorrupted.looping  = true;
 }
 
 void AudioManager::shutdown() {
     if (!ready) return;
     for (int i = 0; i < (int)Sfx::COUNT; i++) UnloadSound(sounds[i]);
     UnloadMusicStream(musicSurface);
+    UnloadMusicStream(musicTransition);
     UnloadMusicStream(musicCorrupted);
     CloseAudioDevice();
     ready = false;
@@ -58,25 +61,29 @@ void AudioManager::play(Sfx s) {
 void AudioManager::applyMusicVolume() {
     if (!ready) return;
     float v = muted ? 0.0f : musicVolume;
-    SetMusicVolume(musicSurface,   v);
-    SetMusicVolume(musicCorrupted, v);
+    SetMusicVolume(musicSurface,    v);
+    SetMusicVolume(musicTransition, v);
+    SetMusicVolume(musicCorrupted,  v);
 }
 
 void AudioManager::playMusic(MusicTrack t) {
     if (!ready || t == current) return;
 
     // Stop whatever's playing, then start the requested track from the top.
-    if (current == MusicTrack::SURFACE   && IsMusicStreamPlaying(musicSurface))   StopMusicStream(musicSurface);
-    if (current == MusicTrack::CORRUPTED && IsMusicStreamPlaying(musicCorrupted)) StopMusicStream(musicCorrupted);
+    if (current == MusicTrack::SURFACE    && IsMusicStreamPlaying(musicSurface))    StopMusicStream(musicSurface);
+    if (current == MusicTrack::TRANSITION && IsMusicStreamPlaying(musicTransition)) StopMusicStream(musicTransition);
+    if (current == MusicTrack::CORRUPTED  && IsMusicStreamPlaying(musicCorrupted))  StopMusicStream(musicCorrupted);
 
     current = t;
     applyMusicVolume();
-    if (t == MusicTrack::SURFACE)   PlayMusicStream(musicSurface);
-    if (t == MusicTrack::CORRUPTED) PlayMusicStream(musicCorrupted);
+    if (t == MusicTrack::SURFACE)    PlayMusicStream(musicSurface);
+    if (t == MusicTrack::TRANSITION) PlayMusicStream(musicTransition);
+    if (t == MusicTrack::CORRUPTED)  PlayMusicStream(musicCorrupted);
 }
 
 void AudioManager::update() {
     if (!ready) return;
-    if (current == MusicTrack::SURFACE)   UpdateMusicStream(musicSurface);
-    if (current == MusicTrack::CORRUPTED) UpdateMusicStream(musicCorrupted);
+    if (current == MusicTrack::SURFACE)    UpdateMusicStream(musicSurface);
+    if (current == MusicTrack::TRANSITION) UpdateMusicStream(musicTransition);
+    if (current == MusicTrack::CORRUPTED)  UpdateMusicStream(musicCorrupted);
 }

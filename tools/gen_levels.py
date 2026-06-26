@@ -55,6 +55,15 @@ LEVELS = {
         doors=[(14, 47)],                        # exit door near the right edge
         checkpoints=[(14, 24), (14, 40)],        # two rest shrines on the ground
     ),
+    "transition.txt": build(
+        platforms=[(7, 10, 14), (8, 30, 35), (9, 18, 22), (10, 40, 44),
+                   (11, 24, 28), (12, 13, 17), (12, 36, 40)],
+        player=(13, 2),
+        enemies=[(14, 12), (14, 33), (6, 12)],   # foggy mid-area, no boss
+        spikes=[(14, 25), (14, 26), (14, 27)],
+        doors=[(14, 47)],
+        checkpoints=[(14, 20), (14, 38)],
+    ),
     "corrupted.txt": build(
         platforms=[(6, 30, 34), (8, 24, 28), (9, 42, 45),
                    (10, 14, 18), (11, 32, 37), (12, 6, 9)],

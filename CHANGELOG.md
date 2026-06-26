@@ -1,5 +1,34 @@
 # Changelog — Ashen Depths
 
+## [Movement, Game-Feel & First Boss] — 2026-06-26
+A pass of platformer Backlog features, each built then reviewed (two read-only
+audit agents) and polished. Build stays clean (0 warnings). See
+[DOCUMENTATION.md](DOCUMENTATION.md) for the full project overview.
+### Added
+- **Dodge Dash** (`Shift`/`L`): a flat i-frame burst that suspends gravity and
+  commits the direction; limited to one air-dash per jump (no infinite glide);
+  afterimage trail + HUD cooldown pip.
+- **Wall cling + wall jump**: cling and slow-fall on a real wall while airborne,
+  then jump up-and-away (with a control lockout + wall-coyote grace). Never
+  double-jumps with the ground jump; the out-of-bounds map edge is not clingable.
+- **Checkpoints** (`C` shrines): touch to set the respawn anchor and heal fully;
+  death respawns there **keeping level/XP/inventory**.
+- **Juice**: screen shake, hit-stop freeze frames, and post-hit invulnerability
+  with a blink — all triggered only by *real* hits (a dash/i-frame evade earns
+  none).
+- **First boss — "The First Corruption"**: a two-phase, fully telegraphed fight
+  (Lunge, Ground Slam + shockwave, and a phase-2 projectile Volley) with its own
+  top-center HP bar; defeat grants 150 XP. Spawns from a `B` marker in the
+  Corrupted level.
+### Fixed (post-review)
+- Boss Slam now reliably plants its shockwave (the leap used to outlast the
+  attack window); the falling body also crushes on contact.
+- Closed an air-dash glide exploit and a wall-cling map-edge infinite-climb; a
+  dash now cancels a leftover wall-jump lockout; capped HUD mask icons so they
+  can't overrun the boss bar.
+
+---
+
 ## [RPG Systems Integration — Migration Phases 0–6] — 2026-06-26
 The old terminal-RPG systems now drive the real-time game, wired in by
 **composition** (the engine entities *hold* the RPG stat objects). Build stays

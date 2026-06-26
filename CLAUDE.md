@@ -8,8 +8,10 @@
 - مُنجَز (engine): **F1** أساس Raylib → **F1.1** قفز → **F2** ضربة+باري → **F3** خرائط → **F4** ذكاء العدو → **جولة تلميع**.
 - مُنجَز (تحويل RPG — **مكتمل Phases 0–6 ✓**): فصل المنطق عن I/O + فكّ تلوّث colors.h · Composition (PlayerEntity يحمل Player*، EnemyEntity يحمل optional<Enemy>) · HP/ضرر/كرت/درع حقيقي · vector أعداء + 10 أنواع · XP عند القتل · شاشة حقيبة (I) · شاشة ترقية (LEVEL_UP) · loot pickups · Quick Wins (Enemy::Update، Mount::rest، InventorySystem، Tilemap SPIKE/DOOR).
 - **مراجعة سب-إيجنتس نهائية تمّت** وصُلّحت أخطاؤها (destructor للـ EquipmentSystem، تطبيق بونص الدرع، تحرير pickups عند الإغلاق).
-- **التالي: الـ Backlog فقط** (لا توجد phases تحويل متبقّية) — أنصح: Dash → Wall jump → Checkpoints → Juice (screen shake/hit-stop/i-frames) → البوس الأول. الصوت/الـ sprites تحتاج أصول خارجية.
-- البناء نظيف تماماً (0 تحذيرات). كل phase مرفوع بـ commit منفصل على `ashen-depths`.
+- مُنجَز (Backlog حركة/إحساس + بوس): **Dash** (i-frames، air-dash مرة) · **Wall cling + jump** · **Checkpoints** (respawn يحفظ التقدّم) · **Juice** (screen shake + hit-stop + i-frames بعد الضرب) · **البوس الأول "The First Corruption"** (مرحلتان، هجمات متلغرفة، شريط HP). كل وحدة: سب-إيجنت ينفّذ → أراجع وأصلّح → بناء نظيف → commit.
+- **التوثيق الشامل:** انظر [DOCUMENTATION.md](DOCUMENTATION.md).
+- **الـ Backlog المتبقّي:** الصوت + الـ sprites (تحتاج أصول خارجية)، تفعيل أضرار الـ spikes والانتقال عبر الـ doors، Settings، Save/Load، أبواب/مناطق حقيقية، theme الـ Transition، آلية الشفاء/Focus، أعداء/بوسات إضافية.
+- البناء نظيف تماماً (0 تحذيرات). كل فيتشر مرفوع بـ commit منفصل على `ashen-depths`.
 
 ---
 

@@ -15,8 +15,9 @@ Rectangle PlayerEntity::getAttackHitbox() const {
 // A parry deflects the blow entirely (no damage). Otherwise the hit is routed
 // through the RPG stats so armor mitigation and death are handled in one place.
 bool PlayerEntity::receiveHit(int damage) {
-    if (isParrying()) return true;                   // parry deflects the blow entirely
-    if (isDashing())  return false;                  // dash i-frames: evade, no damage, no flash
+    if (isParrying())      return true;              // parry deflects the blow entirely
+    if (isDashing())       return false;             // dash i-frames: evade, no damage, no flash
+    if (iframeTimer > 0.0f) return false;            // post-hit i-frames: still invulnerable, no damage
     if (stats) {
         // Equipped armor mitigates on top of the base armor that takeDamage
         // already applies. Clamp so a hit can never heal a heavily-armored player.
@@ -25,6 +26,7 @@ bool PlayerEntity::receiveHit(int damage) {
         stats->takeDamage(incoming);
     }
     hitFlashTimer = 0.25f;
+    iframeTimer   = iframeTime;                       // open the post-hit invulnerability window
     return false;
 }
 
@@ -166,6 +168,7 @@ void PlayerEntity::applyPhysics(float dt) {
     if (parryTimer          > 0.0f) parryTimer          -= dt;
     if (parryCooldownTimer  > 0.0f) parryCooldownTimer  -= dt;
     if (hitFlashTimer       > 0.0f) hitFlashTimer       -= dt;
+    if (iframeTimer         > 0.0f) iframeTimer         -= dt;
     if (dashTimer           > 0.0f) dashTimer           -= dt;
     if (dashCooldownTimer   > 0.0f) dashCooldownTimer   -= dt;
     if (wallCoyoteTimer     > 0.0f) wallCoyoteTimer     -= dt;
@@ -329,6 +332,12 @@ static const Color EYE_PUPIL   = {10,  5,   25,  255};
 static const Color BLADE_COLOR = {200, 210, 240, 220};
 
 void PlayerEntity::draw() const {
+    // Post-hit blink: while invulnerable, drop the body on alternating ~0.08s
+    // beats so it flickers in and out. Skipped during a dash, which has its own
+    // afterimage trail and shouldn't strobe on top of it.
+    if (iframeTimer > 0.0f && !isDashing() && fmodf(iframeTimer, 0.16f) < 0.08f)
+        return;
+
     float cx = position.x + width / 2.0f;
 
     // Dash trail: a few translucent afterimages trailing behind the burst

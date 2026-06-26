@@ -277,6 +277,19 @@ int main() {
     int   xpFlashAmt      = 0;
     float checkpointFlashTimer = 0.0f;   // brief "Checkpoint reached" flash
 
+    // ── Game-feel "juice" ──────────────────────────────────────────────────────
+    // Screen shake: addShake takes the max of any pending shake so a small jolt
+    // can't cut a bigger one short. Magnitude fades out as the timer drains.
+    float shakeMag   = 0.0f;
+    float shakeTimer = 0.0f;
+    auto addShake = [&](float mag, float dur){
+        if (mag > shakeMag)   shakeMag   = mag;
+        if (dur > shakeTimer) shakeTimer = dur;
+    };
+    // Hit-stop: a few frozen frames on impact. While > 0 the PLAYING update is
+    // skipped (draw still runs), holding the frame on screen for a punchy hit.
+    float hitStopTimer = 0.0f;
+
     // Respawn anchor for the active level. Defaults to the level's player spawn
     // (set in spawnInto) and advances to a checkpoint once one is touched.
     Vector2 respawnPoint    = {0.0f, 0.0f};
@@ -343,6 +356,12 @@ int main() {
 
         // ── UPDATE ────────────────────────────────────────────────────────────
         if (gameState == GameState::PLAYING) {
+          if (hitStopTimer > 0.0f) {
+            // Frozen on impact: tick the freeze down and skip the gameplay update
+            // entirely this frame. The world is still drawn below (held frame),
+            // and the shake/flash decays in the DRAW section keep running.
+            hitStopTimer -= dt;
+          } else {
             player.handleInput();
             player.applyPhysics(dt);
             player.collideWithMap(dt, *map);
@@ -375,11 +394,20 @@ int main() {
                 // Enemy strike -> player. A parry deflects it and stuns the enemy.
                 if (e.isStriking() && !e.strikeLanded &&
                     CheckCollisionRecs(e.getAttackHitbox(), player.getRect())) {
+                    // Snapshot health so we can tell a REAL hit (health dropped)
+                    // from an evade (dash/i-frame: receiveHit returns false but no
+                    // damage was dealt) — only a real hit earns shake + hit-stop.
+                    int  before  = player.stats ? player.stats->getCurrentHealth() : 0;
                     bool parried = player.receiveHit(e.getAttackDamage());
                     e.strikeLanded = true;
                     if (parried) {
                         e.getStunned(1.5f);
                         parryFlashTimer = 0.7f;
+                        addShake(7.0f, 0.20f);
+                        hitStopTimer = fmaxf(hitStopTimer, 0.07f);
+                    } else if (player.stats && player.stats->getCurrentHealth() < before) {
+                        addShake(9.0f, 0.25f);            // a real hit landed
+                        hitStopTimer = fmaxf(hitStopTimer, 0.08f);
                     }
                 }
             }
@@ -394,6 +422,7 @@ int main() {
                         int  dmg  = player.stats ? player.stats->rollAttackDamage(crit) : 1;
                         e.receiveDamage(dmg);
                         player.attackHitLanded = true;
+                        hitStopTimer = fmaxf(hitStopTimer, 0.045f);   // brief impact freeze on a clean nail hit
 
                         // Kill -> award XP, then roll for a loot drop
                         if (!e.alive() && player.stats) {
@@ -401,6 +430,7 @@ int main() {
                             player.stats->gainExperience(gained);
                             xpFlashTimer = 1.2f;
                             xpFlashAmt   = gained;
+                            addShake(5.0f, 0.16f);                    // enemy died — punchy kill jolt
 
                             // Drop table mirrors the old CombatManager lootHandler.
                             if (rand() % 100 < 30 + player.stats->getTotalLuck()) {
@@ -458,6 +488,7 @@ int main() {
 
             if      (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PAUSED;
             else if (IsKeyPressed(KEY_I))      gameState = GameState::INVENTORY;
+          }   // end live (non-frozen) PLAYING update
         }
         else if (gameState == GameState::PAUSED) {
             if (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PLAYING;
@@ -516,8 +547,24 @@ int main() {
             if (worldTheme == WorldTheme::CORRUPTED)
                 drawCorruptionParticles(gameTime);
 
-            BeginMode2D(cam);
-                map->draw(pal.platformFill, pal.platformEdge, cam.target, SCREEN_W, SCREEN_H);
+            // Screen shake: jitter the (already clamped) camera target by a random
+            // offset, then fade the magnitude out. Runs every drawn frame — so it
+            // keeps shaking and decaying even during a hit-stop freeze. The live
+            // PLAYING update recomputes cam.target from scratch next frame, so the
+            // jitter never accumulates into permanent drift. We shake a local copy
+            // and leave cam.target itself as the clean clamped value.
+            Camera2D shakenCam = cam;
+            if (shakeTimer > 0.0f) {
+                shakenCam.target.x += GetRandomValue(-100, 100) / 100.0f * shakeMag;
+                shakenCam.target.y += GetRandomValue(-100, 100) / 100.0f * shakeMag;
+                shakeTimer -= dt;
+                shakeMag   -= shakeMag * dt * 6.0f;   // ease the intensity toward zero
+                if (shakeTimer <= 0.0f) { shakeTimer = 0.0f; shakeMag = 0.0f; }
+                if (shakeMag   <  0.0f) shakeMag = 0.0f;
+            }
+
+            BeginMode2D(shakenCam);
+                map->draw(pal.platformFill, pal.platformEdge, shakenCam.target, SCREEN_W, SCREEN_H);
 
                 // Checkpoint shrines: a stone post with a banner. Lit gold when
                 // active, dim stone otherwise. Drawn under enemies/player.

@@ -63,6 +63,14 @@ struct PlayerEntity {
     float parryCooldownTimer  = 0.0f;
     float hitFlashTimer       = 0.0f;
 
+    // --- Post-hit invulnerability (i-frames) ---
+    // A landed hit grants a brief window of invulnerability so a single touch
+    // can't drain several masks in consecutive frames; the body blinks while it
+    // lasts. Distinct from the dash evade (full no-damage) — here damage already
+    // applied, this just guards the follow-up frames.
+    float iframeTime  = 0.7f;
+    float iframeTimer = 0.0f;
+
     // --- Dash ---
     // A flat, snappy horizontal burst in the facing direction. Commits fully:
     // it suspends gravity, overrides move/jump/attack/parry, and grants i-frames
@@ -97,6 +105,10 @@ struct PlayerEntity {
     bool isAttacking() const { return attackTimer > 0.0f; }
     bool isParrying()  const { return parryTimer  > 0.0f; }
     bool isDashing()   const { return dashTimer   > 0.0f; }
+
+    // True whenever an incoming hit would be deflected or evaded entirely:
+    // active parry, mid-dash, or still inside the post-hit i-frame window.
+    bool isInvulnerable() const { return iframeTimer > 0.0f || isDashing() || isParrying(); }
 
     // --- Interface ---
     Rectangle getRect() const;

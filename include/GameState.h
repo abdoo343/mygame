@@ -9,6 +9,7 @@ enum class GameState {
     LEVEL_UP,    // pick an attribute after gaining a level
     SETTINGS,    // volume / fullscreen options (opened from menu or pause)
     CONTROLS,    // rebind keyboard/mouse bindings (opened from settings)
+    CHARMS,      // equip charms within a notch budget (Hollow-Knight style)
     GAME_OVER
 };
 

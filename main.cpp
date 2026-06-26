@@ -6,6 +6,7 @@
 #include "Tilemap.h"
 #include "Player.h"     // RPG stats layer (composition); colors.h-free, raylib-safe
 #include "AudioManager.h"
+#include "Charms.h"     // Hollow-Knight-style charms (data-only, raylib-safe)
 
 #include <vector>
 #include <memory>
@@ -336,6 +337,57 @@ static void drawControlsScreen(const InputMap& controls, int sel, int col, bool 
     DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 44, 18, {165, 160, 185, 255});
 }
 
+// ── Charms equip screen ───────────────────────────────────────────────────────
+// Lists the charm roster with notch cost (as pips), an equipped marker and a
+// live notch budget meter. The selected charm's description sits at the bottom.
+// Enter toggles equip/unequip (blocked if a charm would overflow the budget).
+static void drawCharmsScreen(const CharmLoadout& charms, int sel) {
+    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {8, 6, 18, 232});
+    const char* t = "CHARMS";
+    DrawText(t, SCREEN_W/2 - MeasureText(t, 42)/2, 40, 42, {220, 210, 255, 255});
+
+    // Notch budget meter: filled pips for used, hollow for free.
+    int used = charms.notchesUsed();
+    int meterX = SCREEN_W/2 - (CharmLoadout::NOTCH_MAX * 26) / 2;
+    DrawText("Notches", meterX - 110, 100, 22, {180, 175, 200, 255});
+    for (int i = 0; i < CharmLoadout::NOTCH_MAX; i++) {
+        Color c = (i < used) ? Color{235, 200, 110, 255} : Color{60, 55, 75, 255};
+        DrawCircle(meterX + i * 26 + 8, 110, 9, c);
+        DrawCircleLines(meterX + i * 26 + 8, 110, 9, {150, 140, 175, 255});
+    }
+
+    int rowX = SCREEN_W/2 - 300;
+    int y    = 150;
+    const int rowH = 48;
+    for (int i = 0; i < CHARM_COUNT; i++) {
+        bool on  = (i == sel);
+        bool eq  = charms.equipped[i];
+        Color col = on ? (Color){255, 230, 140, 255} : (Color){195, 190, 210, 255};
+        if (on) DrawText(">", rowX - 26, y, 24, col);
+
+        // Equipped charms get a filled gem; otherwise a hollow socket.
+        DrawCircle(rowX + 10, y + 12, 9, eq ? Color{140, 235, 170, 255} : Color{45, 42, 60, 255});
+        DrawCircleLines(rowX + 10, y + 12, 9, {150, 140, 175, 255});
+
+        DrawText(CHARMS[i].name, rowX + 34, y, 24, eq ? (Color){180, 245, 200, 255} : col);
+
+        // Notch-cost pips on the right.
+        int pipX = rowX + 470;
+        for (int n = 0; n < CHARMS[i].notch; n++)
+            DrawCircle(pipX + n * 18, y + 12, 6, {235, 200, 110, 255});
+        y += rowH;
+    }
+
+    // Description of the highlighted charm.
+    if (sel >= 0 && sel < CHARM_COUNT) {
+        DrawRectangle(rowX - 4, y + 6, 620, 56, {16, 12, 28, 220});
+        DrawText(CHARMS[sel].desc, rowX + 8, y + 18, 20, {200, 195, 220, 255});
+    }
+
+    const char* hint = "Up/Down select  |  Enter equip/unequip  |  ESC back";
+    DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 44, 18, {165, 160, 185, 255});
+}
+
 // ── Enemy stat table (seeds the RPG Enemy behind each EnemyEntity) ────────────
 // Mirrors the terminal RPG's createEnemies() roster. Each map spawn is seeded
 // from this table by index, giving a rough difficulty ramp by spawn order.
@@ -471,17 +523,40 @@ int main() {
     // taking a hit cancels it, so healing is a deliberate, risky commitment.
     int   soul          = 0;
     const int SOUL_MAX      = 99;
-    const int SOUL_PER_HIT  = 11;   // gained per landed hit (enemy or boss)
     const int FOCUS_COST    = 33;   // soul spent per heal
 
     // --- Posture / deflect tuning (Sekiro-style) ---
     const float POSTURE_PER_DEFLECT = 40.0f;  // a deflect chips ~40% of the meter (≈3 to break)
     const float POSTURE_PER_HIT     = 8.0f;   // aggression contributes a little too
     const int   DEATHBLOW_MULT      = 3;      // damage multiplier on a staggered foe
-    const int FOCUS_HEAL    = 25;   // HP restored (one mask)
     float focusTimer    = 0.0f;
-    const float FOCUS_TIME  = 0.9f; // channel time to complete a heal
     float focusFlashTimer = 0.0f;   // brief burst on a completed heal
+
+    // Base combat values; charms adjust these into the "effective" vars below
+    // (recomputed by applyCharms whenever the equipped set changes).
+    const int   BASE_SOUL_PER_HIT = 11;   // SOUL gained per landed hit
+    const int   BASE_FOCUS_HEAL   = 25;   // HP restored per Focus channel
+    const float BASE_FOCUS_TIME   = 0.9f; // channel time to complete a heal
+    const float BASE_MOVE_SPEED   = 285.0f;  // mirrors PlayerEntity's default
+    const float BASE_ATTACK_CD    = 0.32f;   // mirrors PlayerEntity's default
+    int   soulPerHit  = BASE_SOUL_PER_HIT;
+    int   focusHeal   = BASE_FOCUS_HEAL;
+    float focusTime   = BASE_FOCUS_TIME;
+    int   charmNailDmg = 0;                  // flat nail bonus from charms
+
+    // Charm loadout + the routine that folds its effects into the live values.
+    CharmLoadout charms;
+    int charmsSel = 0;                       // selected row on the CHARMS screen
+    auto applyCharms = [&]() {
+        CharmEffects fx = charms.effects();
+        charmNailDmg          = fx.nailDamage;
+        soulPerHit            = BASE_SOUL_PER_HIT + fx.soulPerHit;
+        focusHeal             = BASE_FOCUS_HEAL   + fx.focusHealBonus;
+        focusTime             = BASE_FOCUS_TIME   * fx.focusTimeMult;
+        player.moveSpeed      = BASE_MOVE_SPEED   * fx.moveSpeedMult;
+        player.attackCooldown = BASE_ATTACK_CD    * fx.attackCdMult;
+    };
+    applyCharms();   // initialise effective values (no charms equipped yet)
 
     // ── Currency ("Ash", the world's tarnished coin) ───────────────────────────
     // Dropped by slain enemies — stronger foes drop more. Persists across deaths
@@ -624,8 +699,11 @@ int main() {
           << "gearluck "   << s->myGear.getBonusLuck()      << "\n"
           << "abilities "  << (abilities.dash ? 1 : 0) << " "
                            << (abilities.wallJump ? 1 : 0) << " "
-                           << (abilities.pogo ? 1 : 0)     << "\n"
-          << "bag "        << s->myBag.getCount()           << "\n";
+                           << (abilities.pogo ? 1 : 0)     << "\n";
+        f << "charms";
+        for (int i = 0; i < CHARM_COUNT; i++) f << " " << (charms.equipped[i] ? 1 : 0);
+        f << "\n";
+        f << "bag "        << s->myBag.getCount()           << "\n";
         for (int i = 0; i < s->myBag.getCount(); i++) {
             Item* it = s->myBag.getItem(i);
             if (!it) continue;
@@ -671,6 +749,12 @@ int main() {
             else if (k == "geardef")    ls >> gdef;
             else if (k == "gearluck")   ls >> gluck;
             else if (k == "abilities")  ls >> abDash >> abWall >> abPogo;
+            else if (k == "charms") {
+                for (int i = 0; i < CHARM_COUNT; i++) {
+                    int v = 0;
+                    if (ls >> v) charms.equipped[i] = (v != 0);
+                }
+            }
             else if (k == "item") {
                 int ty = 0, stat = 0; ls >> ty >> stat;
                 std::string nm; std::getline(ls, nm);
@@ -719,6 +803,7 @@ int main() {
         worldTheme = areaThemes[mapId];
         spawnInto(map);
         abilityFlashTimer = 0.0f;   // never flash from a load
+        applyCharms();              // fold the restored charm loadout into live stats
         soul  = soulv;
         coins = coinsv;
         if (cp >= 0 && cp < (int)map->checkpoints.size()) {
@@ -975,6 +1060,7 @@ int main() {
                         }
                         bool crit = false;
                         int  dmg  = player.stats ? player.stats->rollAttackDamage(crit) : 1;
+                        dmg += charmNailDmg;                          // charm: Sharpened Nail etc.
                         // Deathblow: a staggered foe takes amplified damage on the
                         // next hit, which also spends the open window.
                         bool deathblow = e.staggered;
@@ -985,7 +1071,7 @@ int main() {
                         hitStopTimer = fmaxf(hitStopTimer, deathblow ? 0.12f : 0.045f);
                         if (deathblow) addShake(10.0f, 0.30f);        // meaty deathblow jolt
                         audio.play(e.alive() ? Sfx::ENEMY_HIT : Sfx::ENEMY_DIE);
-                        if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
+                        if (soul < SOUL_MAX) soul = (soul + soulPerHit > SOUL_MAX) ? SOUL_MAX : soul + soulPerHit;
                         if (player.isDownAttacking()) player.pogoBounce();   // Boko: bounce off the foe
 
                         // Kill: a punchy jolt + a coin drop scaled by the foe's
@@ -1011,13 +1097,14 @@ int main() {
                 CheckCollisionRecs(player.getAttackHitbox(), boss.rect())) {
                 bool crit = false;
                 int  dmg  = player.stats ? player.stats->rollAttackDamage(crit) : 1;
+                dmg += charmNailDmg;                              // charm: Sharpened Nail etc.
                 bool wasAlive = boss.alive();
                 boss.receiveDamage(dmg);
                 player.attackHitLanded = true;
                 hitStopTimer = fmaxf(hitStopTimer, 0.05f);
                 addShake(crit ? 7.0f : 4.0f, 0.16f);
                 audio.play(Sfx::BOSS_HIT);
-                if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
+                if (soul < SOUL_MAX) soul = (soul + soulPerHit > SOUL_MAX) ? SOUL_MAX : soul + soulPerHit;
                 if (player.isDownAttacking()) player.pogoBounce();   // Boko: bounce off the boss
 
                 // Boss defeated: a strong jolt, a victory flash, and a big purse.
@@ -1047,9 +1134,9 @@ int main() {
                                 notFull && !hpDropped;
                 if (canFocus) {
                     focusTimer += dt;
-                    if (focusTimer >= FOCUS_TIME) {
+                    if (focusTimer >= focusTime) {
                         soul -= FOCUS_COST;
-                        player.stats->heal(FOCUS_HEAL);
+                        player.stats->heal(focusHeal);
                         focusTimer      = 0.0f;
                         focusFlashTimer = 0.8f;
                         audio.play(Sfx::FOCUS);
@@ -1096,7 +1183,24 @@ int main() {
 
             if      (IsKeyPressed(KEY_ESCAPE))        gameState = GameState::PAUSED;
             else if (controls.pressed(Action::Inventory)) gameState = GameState::INVENTORY;
+            else if (IsKeyPressed(KEY_C))             { charmsSel = 0; gameState = GameState::CHARMS; }
           }   // end live (non-frozen) PLAYING update
+        }
+        else if (gameState == GameState::CHARMS) {
+            if (IsKeyPressed(KEY_UP))   { charmsSel = (charmsSel + CHARM_COUNT - 1) % CHARM_COUNT; audio.play(Sfx::UI_MOVE); }
+            if (IsKeyPressed(KEY_DOWN)) { charmsSel = (charmsSel + 1) % CHARM_COUNT;               audio.play(Sfx::UI_MOVE); }
+            if (IsKeyPressed(KEY_ENTER)) {
+                bool wasEquipped = charms.equipped[charmsSel];
+                if (wasEquipped || charms.canEquip(charmsSel)) {
+                    charms.toggle(charmsSel);
+                    applyCharms();                 // fold the new set into the live stats
+                    saveGame();                    // persist the loadout
+                    audio.play(Sfx::UI_CONFIRM);
+                } else {
+                    audio.play(Sfx::HURT);         // not enough notches
+                }
+            }
+            if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_C)) gameState = GameState::PLAYING;
         }
         else if (gameState == GameState::PAUSED) {
             if      (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PLAYING;
@@ -1297,7 +1401,7 @@ int main() {
                 Vector2 pc = { player.position.x + player.width  * 0.5f,
                                player.position.y + player.height * 0.5f };
                 if (focusTimer > 0.0f) {
-                    float t = focusTimer / FOCUS_TIME;             // 0..1
+                    float t = focusTimer / focusTime;             // 0..1
                     float r = 46.0f * (1.0f - t) + 18.0f;          // shrinks as it fills
                     DrawCircleLines((int)pc.x, (int)pc.y, r,        {150, 200, 255, 200});
                     DrawCircleLines((int)pc.x, (int)pc.y, r + 2.0f, {120, 170, 255, 120});
@@ -1423,13 +1527,14 @@ int main() {
                 DrawText(dtxt, SCREEN_W/2 - w/2, SCREEN_H/2 + 94, 22, {220, 195, 255, 255});
             }
 
-            const char* hint = "Space Jump  |  J/LMB Attack (+Down = Pogo)  |  K/RMB Parry  |  Shift Dash  |  F Focus  |  I Bag  |  T Theme  |  ESC Pause";
+            const char* hint = "Space Jump | J/LMB Attack (+Down Pogo) | K/RMB Parry | Shift Dash | F Focus | I Bag | C Charms | T Theme | ESC Pause";
             DrawText(hint, SCREEN_W/2 - MeasureText(hint, 15)/2, SCREEN_H - 28, 15, {80, 70, 100, 255});
 
             if (gameState == GameState::PAUSED)    drawPauseOverlay();
             if (gameState == GameState::INVENTORY) drawInventoryScreen(player);
             if (gameState == GameState::SETTINGS)  drawSettingsScreen(audio, fullscreen, settingsSel);
             if (gameState == GameState::CONTROLS)  drawControlsScreen(controls, controlsSel, controlsCol, awaitingBind);
+            if (gameState == GameState::CHARMS)    drawCharmsScreen(charms, charmsSel);
 
             if (gameState == GameState::GAME_OVER) {
                 DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 160});

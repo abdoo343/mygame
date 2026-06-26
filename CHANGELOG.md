@@ -1,5 +1,25 @@
 # Changelog — Ashen Depths
 
+## [V2 #8 — Charms + notches + equip screen] — 2026-06-26
+Build clean.
+### Added
+- **Charms** (`include/Charms.h`): a data-driven roster (6 placeholder charms),
+  each costing **notches** against a fixed budget (**5**). `CharmLoadout` tracks
+  the equipped set + budget; `CharmEffects` aggregates the deltas.
+- **Equip screen** (`GameState::CHARMS`, opened with **C** in play): notch-budget
+  pip meter, the roster with cost pips and an equipped gem, the selected charm's
+  description; Enter equips/unequips (blocked when it would overflow notches).
+- **Effects fold into live stats** via `applyCharms()`: Sharpened Nail (+nail
+  damage), Soul Catcher / Steady Soul (+SOUL per hit), Quick Slash (faster
+  swings), Sprintmaster (+move speed), Deep Focus (bigger/faster heal). The
+  loadout **persists in `savegame.txt`** (`charms ...`) and re-applies on load.
+### Changed
+- `SOUL_PER_HIT` / `FOCUS_HEAL` / `FOCUS_TIME` and the player's move speed /
+  attack cooldown are now **base values adjusted by charms** at runtime (V2
+  progression is charms + story abilities, not leveling).
+
+---
+
 ## [V2 #7 — Enemy variety: kinds, shields, combos] — 2026-06-26
 Build clean.
 ### Added

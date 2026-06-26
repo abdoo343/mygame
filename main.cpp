@@ -7,6 +7,7 @@
 #include "Player.h"     // RPG stats layer (composition); colors.h-free, raylib-safe
 #include "AudioManager.h"
 #include "Charms.h"     // Hollow-Knight-style charms (data-only, raylib-safe)
+#include "Sins.h"       // Seven-sins content table (data-only, raylib-safe)
 
 #include <vector>
 #include <memory>
@@ -481,8 +482,51 @@ static void drawMapScreen(const char* const* areaNames, int areaCount, int curre
         DrawCircleLines((int)px, (int)py, 7, {255, 255, 255, 200});
     }
 
-    const char* hint = "M / ESC to close";
+    const char* hint = "Tab: Seven Sins codex   |   M / ESC to close";
     DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 44, 18, {165, 160, 185, 255});
+}
+
+// ── Seven Sins codex (the map screen's second page) ───────────────────────────
+// A browsable view of the data-driven SINS table: a row per sin with its accent
+// swatch, region and Bright/Dark leaning, plus a detail panel for the selected
+// sin (boss, signature enemy, lore). This is the in-game face of the content
+// scaffolding the full game will be built on.
+static void drawCodexScreen(int sel) {
+    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {6, 5, 14, 240});
+    const char* t = "THE SEVEN SINS";
+    DrawText(t, SCREEN_W/2 - MeasureText(t, 38)/2, 30, 38, {225, 215, 245, 255});
+
+    int rowX = 120, y = 110;
+    const int rowH = 50;
+    for (int i = 0; i < SIN_COUNT; i++) {
+        bool on = (i == sel);
+        Color acc = { SINS[i].r, SINS[i].g, SINS[i].b, 255 };
+        DrawRectangle(rowX, y + 4, 26, 26, acc);                 // accent swatch
+        DrawRectangleLines(rowX, y + 4, 26, 26, {230, 225, 240, 200});
+        Color col = on ? (Color){255, 230, 140, 255} : (Color){195, 190, 210, 255};
+        if (on) DrawText(">", rowX - 26, y + 4, 24, col);
+        DrawText(SINS[i].sin,    rowX + 40,  y + 4, 24, col);
+        DrawText(SINS[i].region, rowX + 200, y + 6, 22, {180, 178, 200, 255});
+        Color wc = (SINS[i].world[0] == 'B') ? Color{235, 220, 150, 255} : Color{150, 150, 200, 255};
+        DrawText(SINS[i].world,  rowX + 470, y + 6, 22, wc);
+        y += rowH;
+    }
+
+    // Detail panel for the highlighted sin.
+    if (sel >= 0 && sel < SIN_COUNT) {
+        const SinRegion& s = SINS[sel];
+        int px = 120, py = y + 20, pw = SCREEN_W - 240;
+        DrawRectangle(px, py, pw, 150, {14, 11, 26, 235});
+        DrawRectangleLines(px, py, pw, 150, { s.r, s.g, s.b, 220 });
+        DrawText(TextFormat("%s  —  %s", s.sin, s.region), px + 18, py + 14, 26, {245, 235, 255, 255});
+        DrawText(TextFormat("Boss: %s", s.boss),               px + 18, py + 52, 20, {220, 200, 210, 255});
+        DrawText(TextFormat("Signature foe: %s", s.signatureEnemy), px + 18, py + 78, 20, {200, 215, 220, 255});
+        DrawText(TextFormat("World: %s", s.world),             px + 18, py + 104, 20, {200, 200, 225, 255});
+        DrawText(s.desc, px + 320, py + 52, 20, {185, 182, 205, 255});
+    }
+
+    const char* hint = "Up/Down browse   |   Tab: back to map   |   M / ESC close";
+    DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 36, 18, {165, 160, 185, 255});
 }
 
 // ── Hub NPC ───────────────────────────────────────────────────────────────────
@@ -754,6 +798,8 @@ int main() {
     int   shopSel = 0;                 // selected row on the SHOP screen
     const char* dialogueName = "";     // active NPC line (DIALOGUE state)
     const char* dialogueLine = "";
+    int   mapPage  = 0;                // MAP screen: 0 = world map, 1 = Seven Sins codex
+    int   codexSel = 0;                // selected sin on the codex page
 
     // Re-seed the enemies and clear loot for a map WITHOUT touching the player
     // position or the respawn anchor. Used both by spawnInto and by the
@@ -1364,6 +1410,11 @@ int main() {
           }   // end live (non-frozen) PLAYING update
         }
         else if (gameState == GameState::MAP) {
+            if (IsKeyPressed(KEY_TAB)) { mapPage = 1 - mapPage; audio.play(Sfx::UI_MOVE); }
+            if (mapPage == 1) {        // Seven Sins codex page
+                if (IsKeyPressed(KEY_UP))   { codexSel = (codexSel + SIN_COUNT - 1) % SIN_COUNT; audio.play(Sfx::UI_MOVE); }
+                if (IsKeyPressed(KEY_DOWN)) { codexSel = (codexSel + 1) % SIN_COUNT;             audio.play(Sfx::UI_MOVE); }
+            }
             if (IsKeyPressed(KEY_M) || IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PLAYING;
         }
         else if (gameState == GameState::CHARMS) {
@@ -1781,9 +1832,13 @@ int main() {
             if (gameState == GameState::CHARMS)    drawCharmsScreen(charms, charmsSel);
             if (gameState == GameState::SHOP)      drawShopScreen(charms, shopSel, coins);
             if (gameState == GameState::MAP) {
-                Vector2 pcM = { player.position.x + player.width  * 0.5f,
-                                player.position.y + player.height * 0.5f };
-                drawMapScreen(AREA_NAMES, AREA_COUNT, areaIndex(map), areaVisited, *map, pcM);
+                if (mapPage == 1) {
+                    drawCodexScreen(codexSel);
+                } else {
+                    Vector2 pcM = { player.position.x + player.width  * 0.5f,
+                                    player.position.y + player.height * 0.5f };
+                    drawMapScreen(AREA_NAMES, AREA_COUNT, areaIndex(map), areaVisited, *map, pcM);
+                }
             }
             if (gameState == GameState::DIALOGUE) {
                 // A simple framed line at the bottom of the screen.

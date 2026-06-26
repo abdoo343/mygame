@@ -1,5 +1,19 @@
 # Changelog — Ashen Depths
 
+## [V2 #12 — Seven-sins content table + Codex] — 2026-06-26
+Build clean.
+### Added
+- **`include/Sins.h`**: a data-driven **Seven Deadly Sins** table — for each sin
+  a region, boss, signature enemy, Bright/Dark world leaning, one-line lore and
+  an accent colour (stored as r/g/b bytes, no raylib dependency). Placeholder
+  content the designer can freely retune; the seam the full game's 7 regions /
+  7 bosses / 7 enemy types will hang off.
+- **Seven Sins codex** — a second page of the map screen (press **Tab** in MAP):
+  a browsable row-per-sin list with accent swatches + a detail panel (boss,
+  signature foe, world, lore) for the selected sin.
+
+---
+
 ## [V2 #11 — Portal area transitions] — 2026-06-26
 Build clean.
 ### Changed

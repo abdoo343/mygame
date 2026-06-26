@@ -42,6 +42,7 @@ bool Tilemap::loadFromFile(const std::string& path) {
     height = (int)rows.size();
     tiles.assign((size_t)width * height, TileType::EMPTY);
     enemySpawns.clear();
+    checkpoints.clear();
 
     for (int y = 0; y < height; y++) {
         const std::string& r = rows[y];
@@ -64,6 +65,11 @@ bool Tilemap::loadFromFile(const std::string& path) {
                     // second pass once the whole grid is built.
                     enemySpawns.push_back({ (float)x, (float)y });
                     break;
+                case 'C':
+                    // Checkpoint marker. Like 'E', the cell stays EMPTY and its
+                    // resting Y is resolved in the second pass below.
+                    checkpoints.push_back({ (float)x, (float)y });
+                    break;
                 default: break;  // '.' or anything else stays EMPTY
             }
         }
@@ -82,6 +88,19 @@ bool Tilemap::loadFromFile(const std::string& path) {
         }
         e.x = tx * tileSize;
         e.y = groundTop;                    // top of the solid tile under 'E'
+    }
+
+    // Resolve each checkpoint's resting Y the same way as enemy spawns:
+    // {tileX, tileY} -> {pixelX, groundTopY} of the first solid tile below.
+    for (Vector2& c : checkpoints) {
+        int tx = (int)c.x;
+        int startTy = (int)c.y;
+        float groundTop = startTy * tileSize;
+        for (int ty = startTy; ty < height; ty++) {
+            if (isSolid(tx, ty)) { groundTop = ty * tileSize; break; }
+        }
+        c.x = tx * tileSize;
+        c.y = groundTop;
     }
 
     return true;

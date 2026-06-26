@@ -275,6 +275,12 @@ int main() {
     float parryFlashTimer = 0.0f;
     float xpFlashTimer    = 0.0f;   // brief "+N XP" popup on a kill
     int   xpFlashAmt      = 0;
+    float checkpointFlashTimer = 0.0f;   // brief "Checkpoint reached" flash
+
+    // Respawn anchor for the active level. Defaults to the level's player spawn
+    // (set in spawnInto) and advances to a checkpoint once one is touched.
+    Vector2 respawnPoint    = {0.0f, 0.0f};
+    int     activeCheckpoint = -1;       // index into map->checkpoints, -1 = none
 
     // The player's RPG stats live in a heap Player (owns inventory/equipment);
     // PlayerEntity holds a non-owning pointer to it (composition).
@@ -291,12 +297,10 @@ int main() {
     if (!corruptedMap.loadFromFile("assets/levels/corrupted.txt")) corruptedMap.loadDefault();
     Tilemap* map = &surfaceMap;
 
-    // Place the player and seed one enemy per spawn marker in the active map.
-    auto spawnInto = [&](Tilemap* m) {
-        player.position = m->playerSpawn;
-        player.velocity = {0.0f, 0.0f};
-        player.onGround = false;
-
+    // Re-seed the enemies and clear loot for a map WITHOUT touching the player
+    // position or the respawn anchor. Used both by spawnInto and by the
+    // checkpoint-respawn path (which must keep the player where it is).
+    auto resetEnemiesAndPickups = [&](Tilemap* m) {
         for (Pickup& p : pickups) delete p.item;   // free any uncollected drops
         pickups.clear();
 
@@ -309,6 +313,17 @@ int main() {
                            m->enemySpawns[i].y - e.height };   // rest on the ground tile
             e.stats.emplace(s.id, s.name, 0.0f, 0.0f, 0.0f, 0.0f, s.hp, s.atk, s.xp);
         }
+    };
+
+    // Place the player at the level spawn and seed one enemy per spawn marker.
+    // A fresh level/theme starts with the player spawn as the fallback respawn.
+    auto spawnInto = [&](Tilemap* m) {
+        player.position = m->playerSpawn;
+        player.velocity = {0.0f, 0.0f};
+        player.onGround = false;
+        respawnPoint     = m->playerSpawn;
+        activeCheckpoint = -1;
+        resetEnemiesAndPickups(m);
     };
     spawnInto(map);
 
@@ -407,6 +422,20 @@ int main() {
                 }
             }
 
+            // Checkpoint activation: touching a not-yet-active shrine moves the
+            // respawn anchor there, heals the player to full, and flashes once.
+            for (size_t i = 0; i < map->checkpoints.size(); i++) {
+                if (activeCheckpoint == (int)i) continue;
+                Vector2 cp = map->checkpoints[i];   // {pixelX, groundTopY}
+                Rectangle shrine = { cp.x, cp.y - 48.0f, 32.0f, 48.0f };
+                if (CheckCollisionRecs(shrine, player.getRect())) {
+                    activeCheckpoint = (int)i;
+                    respawnPoint = { cp.x, cp.y - player.height };
+                    if (player.stats) player.stats->heal(player.stats->getMaxHealth());
+                    checkpointFlashTimer = 1.2f;
+                }
+            }
+
             // Collect loot the player walks over (only if the bag has room)
             for (size_t i = 0; i < pickups.size(); ) {
                 pickups[i].bob += dt;
@@ -463,15 +492,14 @@ int main() {
         }
         else if (gameState == GameState::GAME_OVER) {
             if (IsKeyPressed(KEY_ENTER)) {
-                player      = PlayerEntity();
-                playerStats = std::make_unique<Player>(1, "Ashen Wanderer",
-                                                       0.0f, 0.0f, 0.0f, 0.0f,
-                                                       100, 25, 8, 0, 3);
-                player.stats = playerStats.get();   // re-point after the reset
-                worldTheme  = WorldTheme::SURFACE;
-                map         = &surfaceMap;
-                spawnInto(map);
-                gameState   = GameState::PLAYING;
+                // Respawn at the active checkpoint (or the level spawn if none was
+                // touched), KEEPING all progress: level, XP, and inventory persist.
+                if (player.stats) player.stats->respawn();   // revive + full heal
+                player.position = respawnPoint;
+                player.velocity = {0.0f, 0.0f};
+                player.onGround = false;
+                resetEnemiesAndPickups(map);   // re-seed enemies / clear loot in place
+                gameState = GameState::PLAYING;
             }
         }
 
@@ -490,6 +518,21 @@ int main() {
 
             BeginMode2D(cam);
                 map->draw(pal.platformFill, pal.platformEdge, cam.target, SCREEN_W, SCREEN_H);
+
+                // Checkpoint shrines: a stone post with a banner. Lit gold when
+                // active, dim stone otherwise. Drawn under enemies/player.
+                for (size_t i = 0; i < map->checkpoints.size(); i++) {
+                    Vector2 cp  = map->checkpoints[i];        // {pixelX, groundTopY}
+                    bool    lit = (activeCheckpoint == (int)i);
+                    float   px  = cp.x;
+                    float   topY = cp.y - 48.0f;
+                    Color post   = lit ? Color{120, 95, 50, 255}  : Color{70, 70, 80, 255};
+                    Color banner = lit ? Color{255, 210, 90, 255} : Color{90, 90, 105, 255};
+                    DrawRectangle((int)(px + 12), (int)topY, 6, 48, post);          // post
+                    DrawRectangle((int)(px + 18), (int)topY + 4, 14, 12, banner);   // banner
+                    DrawCircle((int)(px + 15), (int)topY - 2, 4, banner);           // finial
+                }
+
                 for (const EnemyEntity& e : enemies) e.draw();
                 for (const Pickup& p : pickups) {
                     float yo = sinf(p.bob * 3.0f) * 4.0f;
@@ -512,6 +555,15 @@ int main() {
                 DrawText(ptxt, SCREEN_W/2 - MeasureText(ptxt, 28)/2, SCREEN_H/2 - 90, 28,
                          {160, 220, 255, (unsigned char)(255.0f * alpha)});
                 parryFlashTimer -= dt;
+            }
+
+            // Checkpoint reached flash (mirrors the parry flash, gold tint)
+            if (checkpointFlashTimer > 0.0f) {
+                float a = checkpointFlashTimer / 1.2f;
+                const char* ctxt = "Checkpoint reached";
+                DrawText(ctxt, SCREEN_W/2 - MeasureText(ctxt, 26)/2, SCREEN_H/2 - 130, 26,
+                         {255, 215, 110, (unsigned char)(255.0f * a)});
+                checkpointFlashTimer -= dt;
             }
 
             // XP gain popup (near the stats readout, top-left)

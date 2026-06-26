@@ -16,6 +16,7 @@ enum class TileType {
 //   '.' = empty               'D' = door (area transition)
 //   'P' = player spawn  (cell itself becomes empty)
 //   'E' = enemy spawn   (cell itself becomes empty)
+//   'C' = checkpoint    (cell itself becomes empty)
 struct Tilemap {
     int   width    = 0;        // in tiles
     int   height   = 0;        // in tiles
@@ -24,6 +25,7 @@ struct Tilemap {
     std::vector<TileType> tiles;          // row-major, size = width*height
     Vector2               playerSpawn = {120.0f, 120.0f};
     std::vector<Vector2>  enemySpawns;     // resting top-left of ground below 'E'
+    std::vector<Vector2>  checkpoints;     // {pixelX, groundTopY} of ground below 'C'
 
     // --- Queries ---
     TileType  at(int tx, int ty) const;

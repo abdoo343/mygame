@@ -2,14 +2,15 @@
 """Generate Ashen Depths level files with exact tile widths.
 
 Edit the LEVELS data below and re-run:  python3 tools/gen_levels.py
-Legend: '#' solid, '.' empty, 'P' player spawn, 'E' enemy spawn.
+Legend: '#' solid, '.' empty, 'P' player spawn, 'E' enemy spawn,
+        '^' spike, 'D' door, 'C' checkpoint.
 """
 import os
 
 W, H = 50, 18           # tiles
 GROUND_ROWS = 3         # solid rows at the bottom
 
-def build(platforms, player, enemies, spikes=None, doors=None):
+def build(platforms, player, enemies, spikes=None, doors=None, checkpoints=None):
     grid = [['.' for _ in range(W)] for _ in range(H)]
     # ceiling + side walls
     for x in range(W):
@@ -25,11 +26,14 @@ def build(platforms, player, enemies, spikes=None, doors=None):
     for (r, c0, c1) in platforms:
         for x in range(c0, c1 + 1):
             grid[r][x] = '#'
-    # hazards / transitions (placed before spawns so spawns win any overlap)
+    # hazards / transitions / checkpoints (placed before spawns so spawns win
+    # any overlap)
     for (sr, sc) in (spikes or []):
         grid[sr][sc] = '^'
     for (dr, dc) in (doors or []):
         grid[dr][dc] = 'D'
+    for (cr, cc) in (checkpoints or []):
+        grid[cr][cc] = 'C'
     # spawns
     pr, pc = player
     grid[pr][pc] = 'P'
@@ -45,6 +49,7 @@ LEVELS = {
         enemies=[(14, 14), (14, 30), (6, 44)],   # two on the ground, one on a high platform
         spikes=[(14, 18), (14, 19), (14, 20)],   # a small spike pit on the ground
         doors=[(14, 47)],                        # exit door near the right edge
+        checkpoints=[(14, 24), (14, 40)],        # two rest shrines on the ground
     ),
     "corrupted.txt": build(
         platforms=[(6, 30, 34), (8, 24, 28), (9, 40, 44),
@@ -53,6 +58,7 @@ LEVELS = {
         enemies=[(14, 8), (14, 24), (7, 26)],
         spikes=[(14, 34), (14, 35)],
         doors=[(14, 47)],
+        checkpoints=[(14, 16), (14, 40)],        # two rest shrines on the ground
     ),
 }
 

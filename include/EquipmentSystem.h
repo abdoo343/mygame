@@ -11,6 +11,7 @@ private:
 
 public:
     EquipmentSystem();
+    ~EquipmentSystem();   // frees whatever is currently equipped (owned once worn)
 
     // دوال التجهيز: ترجع الغرض القديم (حتى نرجعه للحقيبة) إذا جانت الخانة مليانة
     Weapon* equipWeapon(Weapon* newWeapon);

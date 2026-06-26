@@ -8,6 +8,15 @@ EquipmentSystem::EquipmentSystem() {
     equippedTalisman = nullptr;
 }
 
+// Once an item is equipped, the bag has released it (removeItem erases without
+// deleting), so these slots own their items and must free them. Bag items are
+// freed separately by ~InventorySystem, so there is no double-free.
+EquipmentSystem::~EquipmentSystem() {
+    delete equippedWeapon;
+    delete equippedArmor;
+    delete equippedTalisman;
+}
+
 // ==========================================
 // دوال التجهيز (Equip)
 // ==========================================

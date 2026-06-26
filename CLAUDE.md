@@ -6,9 +6,10 @@
 
 ## 🧭 الحالة الحالية
 - مُنجَز (engine): **F1** أساس Raylib → **F1.1** قفز → **F2** ضربة+باري → **F3** خرائط → **F4** ذكاء العدو → **جولة تلميع**.
-- مُنجَز (تحويل RPG): **Phase 0 ✓** (فصل المنطق عن I/O + getters + فكّ تلوّث colors.h) · **Phase 1 ✓** (PlayerEntity يحمل Player*; HP/ضرر/كرت/درع) · **Phase 2 ✓** (vector<EnemyEntity> + إحصاءات Enemy + 10 أنواع + markers) · **Phase 3 ✓** (XP عند القتل) · **Phase 4 ✓** (شاشة الحقيبة I) · **Phase 5 ✓** (شاشة الترقية LEVEL_UP).
-- **الـ Phase الحالي للتحويل: Phase 6 (لم يبدأ)** — Pickup entity + إسقاط loot عند الموت + التقاط بالتلامس. بعده: Quick Wins المتبقّية (Mount::rest، Tilemap SPIKE/DOOR) ثم مراجعة سب-إيجنتس نهائية. ← حدّث هذا السطر كل ما ننتقل لـ phase.
-- آخر commit أخضر: Phase 4+5. كل Phases 0–5 نظيفة (0 تحذيرات).
+- مُنجَز (تحويل RPG — **مكتمل Phases 0–6 ✓**): فصل المنطق عن I/O + فكّ تلوّث colors.h · Composition (PlayerEntity يحمل Player*، EnemyEntity يحمل optional<Enemy>) · HP/ضرر/كرت/درع حقيقي · vector أعداء + 10 أنواع · XP عند القتل · شاشة حقيبة (I) · شاشة ترقية (LEVEL_UP) · loot pickups · Quick Wins (Enemy::Update، Mount::rest، InventorySystem، Tilemap SPIKE/DOOR).
+- **مراجعة سب-إيجنتس نهائية تمّت** وصُلّحت أخطاؤها (destructor للـ EquipmentSystem، تطبيق بونص الدرع، تحرير pickups عند الإغلاق).
+- **التالي: الـ Backlog فقط** (لا توجد phases تحويل متبقّية) — أنصح: Dash → Wall jump → Checkpoints → Juice (screen shake/hit-stop/i-frames) → البوس الأول. الصوت/الـ sprites تحتاج أصول خارجية.
+- البناء نظيف تماماً (0 تحذيرات). كل phase مرفوع بـ commit منفصل على `ashen-depths`.
 
 ---
 

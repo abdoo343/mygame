@@ -537,6 +537,8 @@ int main() {
         EndDrawing();
     }
 
+    for (Pickup& p : pickups) delete p.item;   // free any drops still on the ground
+
     CloseWindow();
     return 0;
 }

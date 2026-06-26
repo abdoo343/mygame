@@ -1,5 +1,42 @@
 # Changelog — Ashen Depths
 
+## [RPG Systems Integration — Migration Phases 0–6] — 2026-06-26
+The old terminal-RPG systems now drive the real-time game, wired in by
+**composition** (the engine entities *hold* the RPG stat objects). Build stays
+clean (0 warnings). A two-agent review pass audited the result; its findings
+were applied.
+### Added
+- **Real player stats**: HP, attack, crit, armor, XP and leveling come from the
+  `Player` class. HUD shows HP masks (1 per 25 HP), exact HP, and Level/XP.
+- **Multiple enemies**: a `std::vector<EnemyEntity>`, one per map spawn, each
+  holding an `Enemy` stat object seeded from a 10-type roster (Slime → Dragon
+  Hatchling). Player damage = attack + weapon bonus, doubled on a crit.
+- **XP & leveling**: killing an enemy grants its XP (with a "+N XP" popup); a
+  full level pauses into a **LEVEL_UP** screen to pick Vitality (+25 HP) or
+  Strength (+10 ATK) — replacing the old blocking `cin` prompt.
+- **Inventory screen** (key **I**): lists the bag and equipped ATK/DEF/LUCK
+  bonuses; 1–9 use a potion or equip gear. Equipped armor now actually mitigates
+  incoming damage.
+- **World loot**: enemies drop a `Pickup` (potion / sword / armor, chance
+  30 + luck) that you collect by walking over it.
+- **Tilemap hazards/transitions**: new `SPIKE` (`^`) and `DOOR` (`D`) tile types,
+  parsed and rendered (behaviour is Backlog). Both levels gained a spike pit and
+  an exit door.
+### Changed
+- Core RPG logic (`takeDamage`, `heal`, `gainExperience`, item use/equip) is now
+  pure — no `cout`/`cin` — so it runs inside the real-time loop.
+- `Item.h` no longer includes `colors.h` (its names clashed with raylib's
+  RED/GREEN/BLUE), unblocking the whole Player chain for the engine.
+### Fixed
+- `EquipmentSystem` now has a destructor — equipped items no longer leak on
+  death/retry or exit.
+- `InventorySystem` signed/unsigned comparison warnings; added count/capacity
+  getters.
+- `Enemy::Update` ran its body only when *dead* (inverted condition).
+- `Mount::rest` printed its status only when overfilling; it now reports every rest.
+
+---
+
 ## [Polish Pass — Feel, Physics & Robustness] — 2026-06-25
 A focused review-and-polish sweep over everything added so far (no new features).
 ### Fixed

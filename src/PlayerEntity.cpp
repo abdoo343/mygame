@@ -15,8 +15,14 @@ Rectangle PlayerEntity::getAttackHitbox() const {
 // A parry deflects the blow entirely (no damage). Otherwise the hit is routed
 // through the RPG stats so armor mitigation and death are handled in one place.
 bool PlayerEntity::receiveHit(int damage) {
-    if (isParrying()) return true;
-    if (stats) stats->takeDamage(damage);
+    if (isParrying()) return true;                   // parry deflects the blow entirely
+    if (stats) {
+        // Equipped armor mitigates on top of the base armor that takeDamage
+        // already applies. Clamp so a hit can never heal a heavily-armored player.
+        int incoming = damage - stats->myGear.getBonusDefense();
+        if (incoming < 0) incoming = 0;
+        stats->takeDamage(incoming);
+    }
     hitFlashTimer = 0.25f;
     return false;
 }

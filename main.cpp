@@ -507,6 +507,28 @@ int main() {
                                                 /*startPotions*/0);   // V2: no potions — soul-only heal
     player.stats = playerStats.get();
 
+    // Story-gated abilities (dash / wall-jump / pogo). Locked at the start; the
+    // prototype unlocks them on first entry to a new area (a stand-in for the
+    // story beats that will grant them in the finished game). Owned here so they
+    // ride along in the save file.
+    Abilities abilities;
+    player.abilities = &abilities;
+    float       abilityFlashTimer = 0.0f;     // "Ability unlocked" banner timer
+    const char* abilityFlashName  = "";       // which ability the banner names
+
+    // Grant the abilities tied to an area index (idempotent — only the first
+    // visit actually unlocks, and only then do we flash + chime). Surface grants
+    // nothing extra; Misty Hollow grants the Dash; the Corrupted Depths grant
+    // Wall-Jump and the Pogo.
+    auto unlockForArea = [&](int idx) {
+        if (idx == 1) {
+            if (abilities.unlock(0)) { abilityFlashName = "Dash";     abilityFlashTimer = 2.4f; audio.play(Sfx::LEVELUP); }
+        } else if (idx == 2) {
+            if (abilities.unlock(1)) { abilityFlashName = "Wall Jump"; abilityFlashTimer = 2.4f; audio.play(Sfx::LEVELUP); }
+            if (abilities.unlock(2)) { abilityFlashName = "Pogo";      abilityFlashTimer = 2.4f; audio.play(Sfx::LEVELUP); }
+        }
+    };
+
     // Load levels (fall back to a flat default if a file is missing)
     Tilemap surfaceMap, transitionMap, corruptedMap;
     if (!surfaceMap.loadFromFile("assets/levels/surface.txt"))       surfaceMap.loadDefault();
@@ -561,6 +583,7 @@ int main() {
         lastSafePos      = m->playerSpawn;
         activeCheckpoint = -1;
         resetEnemiesAndPickups(m);
+        unlockForArea(areaIndex(m));   // grant this area's story abilities (once)
     };
     spawnInto(map);
 
@@ -590,6 +613,9 @@ int main() {
           << "geardmg "    << s->myGear.getBonusDamage()    << "\n"
           << "geardef "    << s->myGear.getBonusDefense()   << "\n"
           << "gearluck "   << s->myGear.getBonusLuck()      << "\n"
+          << "abilities "  << (abilities.dash ? 1 : 0) << " "
+                           << (abilities.wallJump ? 1 : 0) << " "
+                           << (abilities.pogo ? 1 : 0)     << "\n"
           << "bag "        << s->myBag.getCount()           << "\n";
         for (int i = 0; i < s->myBag.getCount(); i++) {
             Item* it = s->myBag.getItem(i);
@@ -613,6 +639,7 @@ int main() {
         int level = 1, xp = 0, xpnext = 100, hp = 100, maxhp = 100, atk = 25;
         int armorv = 5, luckv = 0, soulv = 0, coinsv = 0, mapId = 0, cp = -1;
         int gdmg = 0, gdef = 0, gluck = 0;
+        int abDash = 0, abWall = 0, abPogo = 0;   // saved ability unlock flags
         std::vector<std::tuple<int, int, std::string>> bagItems;   // type, stat, name
 
         std::string line;
@@ -634,6 +661,7 @@ int main() {
             else if (k == "geardmg")    ls >> gdmg;
             else if (k == "geardef")    ls >> gdef;
             else if (k == "gearluck")   ls >> gluck;
+            else if (k == "abilities")  ls >> abDash >> abWall >> abPogo;
             else if (k == "item") {
                 int ty = 0, stat = 0; ls >> ty >> stat;
                 std::string nm; std::getline(ls, nm);
@@ -670,11 +698,18 @@ int main() {
         if (gdef  > 0) { delete s->myGear.equipArmor(new Armor(0,     "Worn Mail",  "Saved", gdef)); }
         if (gluck > 0) { delete s->myGear.equipTalisman(new Talisman(0,"Worn Charm","Saved", gluck)); }
 
+        // Restore unlocked abilities before spawning, so spawnInto's area grant
+        // sees them as already-unlocked and doesn't fire a spurious banner.
+        abilities.dash     = (abDash != 0);
+        abilities.wallJump = (abWall != 0);
+        abilities.pogo     = (abPogo != 0);
+
         // World: pick the saved level + theme, spawn, then restore the checkpoint.
         if (mapId < 0 || mapId > 2) mapId = 0;
         map        = areas[mapId];
         worldTheme = areaThemes[mapId];
         spawnInto(map);
+        abilityFlashTimer = 0.0f;   // never flash from a load
         soul  = soulv;
         coins = coinsv;
         if (cp >= 0 && cp < (int)map->checkpoints.size()) {
@@ -1317,6 +1352,25 @@ int main() {
                 DrawText(ctxt, SCREEN_W/2 - MeasureText(ctxt, 26)/2, SCREEN_H/2 - 130, 26,
                          {255, 215, 110, (unsigned char)(255.0f * a)});
                 checkpointFlashTimer -= dt;
+            }
+
+            // Ability-unlocked banner: a framed "NEW ABILITY: <name>" that fades
+            // out, fired by unlockForArea when a story ability is first granted.
+            if (abilityFlashTimer > 0.0f) {
+                float a = fminf(1.0f, abilityFlashTimer / 0.6f);   // hold, then fade
+                unsigned char al = (unsigned char)(255.0f * a);
+                const char* top = "NEW ABILITY";
+                int tw = MeasureText(abilityFlashName, 40);
+                int bw = (tw > 220 ? tw : 220) + 60;
+                DrawRectangle(SCREEN_W/2 - bw/2, SCREEN_H/2 - 96, bw, 96,
+                              {18, 10, 30, (unsigned char)(200.0f * a)});
+                DrawRectangleLines(SCREEN_W/2 - bw/2, SCREEN_H/2 - 96, bw, 96,
+                                   {180, 140, 240, al});
+                DrawText(top, SCREEN_W/2 - MeasureText(top, 18)/2, SCREEN_H/2 - 86, 18,
+                         {170, 150, 200, al});
+                DrawText(abilityFlashName, SCREEN_W/2 - tw/2, SCREEN_H/2 - 60, 40,
+                         {245, 225, 255, al});
+                abilityFlashTimer -= dt;
             }
 
             // Door entry prompt: shown while standing on a door during live play.

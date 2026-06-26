@@ -1,5 +1,23 @@
 # Changelog — Ashen Depths
 
+## [V2 #5 — Story-gated abilities] — 2026-06-26
+Build clean.
+### Added
+- **`Abilities`** (`include/Abilities.h`): Metroidvania gating. **Dash,
+  Wall-Jump and the Pogo start LOCKED**; move/jump/attack/parry/Focus are always
+  available. `PlayerEntity` holds a non-owning pointer to main's `Abilities` and
+  `PlayerEntity::can()` gates the dash, the wall cling/jump and the down-attack
+  in `handleInput` — a locked ability simply cannot fire.
+- **Unlock-on-area-entry** (a stand-in for story beats): entering **Misty
+  Hollow** grants the **Dash**; entering the **Corrupted Depths** grants
+  **Wall-Jump + Pogo**. `unlockForArea()` runs from `spawnInto`, is idempotent,
+  and fires a framed **"NEW ABILITY: <name>"** banner + chime exactly once.
+- Unlock flags persist in `savegame.txt` (`abilities <dash> <wall> <pogo>`),
+  restored before spawn so a load never re-flashes. Old saves (no line) load as
+  all-locked, which the natural area unlocks then restore.
+
+---
+
 ## [V2 #4 — Input abstraction: rebindable keymap + mouse] — 2026-06-26
 Build clean.
 ### Added

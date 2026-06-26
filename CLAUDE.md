@@ -33,7 +33,7 @@
 ### قائمة الفيتشرز (V2)
 - [x] **Re-tune أساسي:** قفز أضعف (-1200→-1050) + momentum easing · شِيل leveling/XP/شاشة LEVEL_UP · شِيل الجرعات (الشفاء SOUL فقط). ✓
 - [x] **Input abstraction:** نظام Action→binding (كيبورد+ماوس) عبر `InputMap` (primary+secondary)، شاشة CONTROLS لإعادة التعيين، محفوظ بـ settings.cfg. الضربة/الباري على الماوس افتراضياً، الجمب صار Space. ✓
-- [ ] **Ability gating:** flags للقدرات (dash/jump/wall-jump…)، تنفتح بالقصة.
+- [x] **Ability gating:** `Abilities` (dash/wall-jump/pogo مقفولة بالبداية) · `PlayerEntity::can()` يبوّب القدرات بـ handleInput · فتح عند دخول منطقة (Hollow→Dash، Corrupted→Wall-Jump+Pogo) + بانر "NEW ABILITY" · محفوظ بالـ save. ✓
 - [ ] **Sekiro parry:** deflect + posture للأعداء، stagger عند كسر الـ posture.
 - [ ] **أعداء V2:** دروع (armor/shield تنكسر) · طيّارة · قفّازة تطاردك (HK-style) · كومبوهات + حركات خاصة.
 - [x] **عملة + اقتصاد:** drops حسب القوة (`3+maxHP/10`، بوس 100) · محفظة "Ash" بالـ HUD · محفوظة بالـ save. ✓

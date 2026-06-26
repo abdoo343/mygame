@@ -1,6 +1,7 @@
 #pragma once
 #include "raylib.h"
-#include "InputMap.h"   // Action-based controls (rebindable, raylib-only — safe here)
+#include "InputMap.h"    // Action-based controls (rebindable, raylib-only — safe here)
+#include "Abilities.h"   // story-gated dash/wall-jump/pogo flags (header-only)
 
 struct Tilemap;  // forward declaration — full include lives in PlayerEntity.cpp
 class  Player;   // RPG stats layer — included only in the .cpp / main, to keep
@@ -55,6 +56,14 @@ struct PlayerEntity {
     // Non-owning: main owns the Player (unique_ptr) and points this at it.
     // HP, attack power, inventory, XP and leveling all live there now.
     Player* stats = nullptr;
+
+    // --- Story-gated abilities (composition) ---
+    // Non-owning: main owns the Abilities (so they save/load) and points here.
+    // handleInput consults these so a locked dash/wall-jump/pogo simply can't
+    // fire. If unset (nullptr) everything is treated as unlocked, so headless
+    // tests and tools don't have to wire it up.
+    const Abilities* abilities = nullptr;
+    bool can(int which) const;   // dash=0, wallJump=1, pogo=2 — true if unlocked
 
     // --- Attack ---
     float attackDuration      = 0.20f;

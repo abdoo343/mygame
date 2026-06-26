@@ -7,6 +7,18 @@ Rectangle PlayerEntity::getRect() const {
     return {position.x, position.y, width, height};
 }
 
+// Is this story-gated ability unlocked? A null `abilities` (tests/tools) means
+// "everything available" so non-game callers never get locked out.
+bool PlayerEntity::can(int which) const {
+    if (!abilities) return true;
+    switch (which) {
+        case 0:  return abilities->dash;
+        case 1:  return abilities->wallJump;
+        case 2:  return abilities->pogo;
+        default: return true;
+    }
+}
+
 Rectangle PlayerEntity::getAttackHitbox() const {
     // A down-attack reaches BELOW the feet (for the pogo); a normal swing reaches
     // out in the facing direction.
@@ -57,7 +69,7 @@ void PlayerEntity::handleInput(float dt, const InputMap& in) {
     // Dash: Left-Shift or L. Off cooldown, not already dashing, and — in the air —
     // only ONCE per airtime (airDashUsed), so repeated air-dashes can't glide
     // across pits by zeroing fall speed each time. Locks to the current facing.
-    if (in.pressed(Action::Dash) &&
+    if (can(0) && in.pressed(Action::Dash) &&
         dashCooldownTimer <= 0.0f && (onGround || !airDashUsed)) {
         dashTimer         = dashDuration;
         dashCooldownTimer = dashCooldown;
@@ -102,7 +114,7 @@ void PlayerEntity::handleInput(float dt, const InputMap& in) {
     // INTO a touched wall (A into a left wall, or D into a right wall). The cap
     // on fall speed itself lives in applyPhysics, which reads `wallSliding`.
     wallSliding = false;
-    if (!onGround && !isDashing()) {
+    if (can(1) && !onGround && !isDashing()) {   // wall cling/jump must be unlocked
         if (pressLeft && touchingWallLeft) {
             wallSliding = true;
             wallDir     = -1;
@@ -164,7 +176,7 @@ void PlayerEntity::handleInput(float dt, const InputMap& in) {
         attackTimer         = attackDuration;
         attackCooldownTimer = attackCooldown;
         attackHitLanded     = false;
-        downAttacking       = !onGround && in.down(Action::Down);
+        downAttacking       = can(2) && !onGround && in.down(Action::Down);
         action              = PlayerAction::ATTACKING;
     }
 

@@ -575,6 +575,8 @@ int main() {
 
     InitWindow(SCREEN_W, SCREEN_H, GAME_TITLE);
     SetTargetFPS(TARGET_FPS);
+    SetExitKey(KEY_NULL);   // ESC must NOT quit — we use it for pause / closing menus
+                            // (the window still closes via its close button / WM).
 
     // Virtual-resolution render target. The whole game is drawn at a fixed
     // SCREEN_W x SCREEN_H into this texture, then blitted (scaled, letterboxed)

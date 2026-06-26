@@ -362,7 +362,9 @@ static void drawCharmsScreen(const CharmLoadout& charms, int sel) {
     for (int i = 0; i < CHARM_COUNT; i++) {
         bool on  = (i == sel);
         bool eq  = charms.equipped[i];
+        bool own = charms.owned[i];
         Color col = on ? (Color){255, 230, 140, 255} : (Color){195, 190, 210, 255};
+        if (!own) col = on ? (Color){150, 140, 160, 255} : (Color){110, 105, 125, 255};
         if (on) DrawText(">", rowX - 26, y, 24, col);
 
         // Equipped charms get a filled gem; otherwise a hollow socket.
@@ -370,11 +372,13 @@ static void drawCharmsScreen(const CharmLoadout& charms, int sel) {
         DrawCircleLines(rowX + 10, y + 12, 9, {150, 140, 175, 255});
 
         DrawText(CHARMS[i].name, rowX + 34, y, 24, eq ? (Color){180, 245, 200, 255} : col);
+        if (!own)
+            DrawText("locked - buy at shop", rowX + 250, y + 3, 18, {130, 120, 145, 255});
 
         // Notch-cost pips on the right.
         int pipX = rowX + 470;
         for (int n = 0; n < CHARMS[i].notch; n++)
-            DrawCircle(pipX + n * 18, y + 12, 6, {235, 200, 110, 255});
+            DrawCircle(pipX + n * 18, y + 12, 6, own ? Color{235, 200, 110, 255} : Color{90, 80, 60, 255});
         y += rowH;
     }
 
@@ -387,6 +391,59 @@ static void drawCharmsScreen(const CharmLoadout& charms, int sel) {
     const char* hint = "Up/Down select  |  Enter equip/unequip  |  ESC back";
     DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 44, 18, {165, 160, 185, 255});
 }
+
+// ── Hub shop screen ───────────────────────────────────────────────────────────
+// The charm vendor in the hub. Lists every not-yet-owned charm with its price;
+// already-owned charms show "owned". Enter buys the highlighted charm if the
+// wallet allows. The running coin balance sits at the top.
+static void drawShopScreen(const CharmLoadout& charms, int sel, int coins) {
+    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {10, 7, 16, 235});
+    const char* t = "CHARM VENDOR";
+    DrawText(t, SCREEN_W/2 - MeasureText(t, 40)/2, 44, 40, {235, 220, 180, 255});
+
+    const char* wal = TextFormat("Ash: %d", coins);
+    DrawText(wal, SCREEN_W/2 - MeasureText(wal, 26)/2, 100, 26, {245, 215, 120, 255});
+
+    int rowX = SCREEN_W/2 - 300;
+    int y    = 156;
+    const int rowH = 50;
+    for (int i = 0; i < CHARM_COUNT; i++) {
+        bool on  = (i == sel);
+        bool own = charms.owned[i];
+        bool afford = coins >= CHARMS[i].price;
+        Color col = on ? (Color){255, 230, 140, 255} : (Color){195, 190, 210, 255};
+        if (on) DrawText(">", rowX - 26, y, 24, col);
+        DrawText(CHARMS[i].name, rowX, y, 24, col);
+
+        if (own) {
+            DrawText("owned", rowX + 360, y + 2, 22, {140, 220, 160, 255});
+        } else {
+            Color pc = afford ? (Color){245, 215, 120, 255} : (Color){170, 90, 90, 255};
+            DrawText(TextFormat("%d Ash", CHARMS[i].price), rowX + 360, y + 2, 22, pc);
+        }
+        y += rowH;
+    }
+
+    if (sel >= 0 && sel < CHARM_COUNT) {
+        DrawRectangle(rowX - 4, y + 6, 620, 52, {16, 12, 28, 220});
+        DrawText(CHARMS[sel].desc, rowX + 8, y + 18, 20, {200, 195, 220, 255});
+    }
+
+    const char* hint = "Up/Down select  |  Enter buy  |  ESC leave";
+    DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 44, 18, {165, 160, 185, 255});
+}
+
+// ── Hub NPC ───────────────────────────────────────────────────────────────────
+// A non-combat character standing in the safe hub. Walk up and press Up/Interact
+// to read its line; the vendor opens the shop instead.
+struct NPC {
+    Vector2     pos;       // top-left, resting on the floor
+    const char* name;
+    const char* line;      // dialogue shown (ignored for the shop)
+    bool        isShop;
+    Rectangle rect()      const { return { pos.x, pos.y, 30.0f, 48.0f }; }
+    Rectangle talkZone()  const { return { pos.x - 40.0f, pos.y - 10.0f, 110.0f, 70.0f }; }
+};
 
 // ── Enemy stat table (seeds the RPG Enemy behind each EnemyEntity) ────────────
 // Mirrors the terminal RPG's createEnemies() roster. Each map spawn is seeded
@@ -576,6 +633,7 @@ int main() {
     // the "enter" prompt.
     Vector2 lastSafePos     = {0.0f, 0.0f};
     bool    atDoor          = false;
+    int     atNPC           = -1;        // index of the hub NPC in talk range, or -1
     const int SPIKE_DAMAGE  = 20;        // contact damage per spike touch (one mask-ish)
 
     // The player's RPG stats live in a heap Player (owns inventory/equipment);
@@ -597,34 +655,49 @@ int main() {
     const char* abilityFlashName  = "";       // which ability the banner names
 
     // Grant the abilities tied to an area index (idempotent — only the first
-    // visit actually unlocks, and only then do we flash + chime). Surface grants
-    // nothing extra; Misty Hollow grants the Dash; the Corrupted Depths grant
-    // Wall-Jump and the Pogo.
+    // visit actually unlocks, and only then do we flash + chime). The hub (0) and
+    // Surface (1) grant nothing; Misty Hollow (2) grants the Dash; the Corrupted
+    // Depths (3) grant Wall-Jump and the Pogo.
     auto unlockForArea = [&](int idx) {
-        if (idx == 1) {
+        if (idx == 2) {
             if (abilities.unlock(0)) { abilityFlashName = "Dash";     abilityFlashTimer = 2.4f; audio.play(Sfx::LEVELUP); }
-        } else if (idx == 2) {
+        } else if (idx == 3) {
             if (abilities.unlock(1)) { abilityFlashName = "Wall Jump"; abilityFlashTimer = 2.4f; audio.play(Sfx::LEVELUP); }
             if (abilities.unlock(2)) { abilityFlashName = "Pogo";      abilityFlashTimer = 2.4f; audio.play(Sfx::LEVELUP); }
         }
     };
 
     // Load levels (fall back to a flat default if a file is missing)
-    Tilemap surfaceMap, transitionMap, corruptedMap;
+    Tilemap hubMap, surfaceMap, transitionMap, corruptedMap;
+    if (!hubMap.loadFromFile("assets/levels/hub.txt"))               hubMap.loadDefault();
     if (!surfaceMap.loadFromFile("assets/levels/surface.txt"))       surfaceMap.loadDefault();
     if (!transitionMap.loadFromFile("assets/levels/transition.txt")) transitionMap.loadDefault();
     if (!corruptedMap.loadFromFile("assets/levels/corrupted.txt"))   corruptedMap.loadDefault();
 
-    // Ordered area progression: Surface → Misty Hollow → Corrupted Depths. A door
-    // advances one step and wraps; each area carries its own WorldTheme (palette +
-    // ambience). areaIndex() maps the live map pointer back to its slot.
-    Tilemap*   areas[3]      = { &surfaceMap, &transitionMap, &corruptedMap };
-    WorldTheme areaThemes[3] = { WorldTheme::SURFACE, WorldTheme::TRANSITION, WorldTheme::CORRUPTED };
+    // Ordered area progression: Hub → Surface → Misty Hollow → Corrupted Depths.
+    // The Hub is a safe town (no enemies) with NPCs and the charm vendor. A door
+    // advances one step and wraps; each area carries its own WorldTheme.
+    Tilemap*   areas[4]      = { &hubMap, &surfaceMap, &transitionMap, &corruptedMap };
+    WorldTheme areaThemes[4] = { WorldTheme::SURFACE, WorldTheme::SURFACE,
+                                 WorldTheme::TRANSITION, WorldTheme::CORRUPTED };
+    const int  AREA_COUNT    = 4;
     auto areaIndex = [&](Tilemap* m) -> int {
-        for (int i = 0; i < 3; i++) if (areas[i] == m) return i;
+        for (int i = 0; i < AREA_COUNT; i++) if (areas[i] == m) return i;
         return 0;
     };
-    Tilemap* map = &surfaceMap;
+    Tilemap* map = &hubMap;   // the run begins in the safe hub
+
+    // Hub NPCs (only drawn / interactable while in the hub). Resting on the floor
+    // row (y = 15*40 = 600, so top = 600 - 48 = 552).
+    std::vector<NPC> hubNPCs = {
+        { {720.0f, 552.0f}, "Wanderer",
+          "The black magic feeds on greed. Seven sins, seven depths below.", false },
+        { {1320.0f, 552.0f}, "Charm Vendor",
+          "", true },
+    };
+    int   shopSel = 0;                 // selected row on the SHOP screen
+    const char* dialogueName = "";     // active NPC line (DIALOGUE state)
+    const char* dialogueLine = "";
 
     // Re-seed the enemies and clear loot for a map WITHOUT touching the player
     // position or the respawn anchor. Used both by spawnInto and by the
@@ -703,6 +776,9 @@ int main() {
         f << "charms";
         for (int i = 0; i < CHARM_COUNT; i++) f << " " << (charms.equipped[i] ? 1 : 0);
         f << "\n";
+        f << "owned";
+        for (int i = 0; i < CHARM_COUNT; i++) f << " " << (charms.owned[i] ? 1 : 0);
+        f << "\n";
         f << "bag "        << s->myBag.getCount()           << "\n";
         for (int i = 0; i < s->myBag.getCount(); i++) {
             Item* it = s->myBag.getItem(i);
@@ -755,6 +831,12 @@ int main() {
                     if (ls >> v) charms.equipped[i] = (v != 0);
                 }
             }
+            else if (k == "owned") {
+                for (int i = 0; i < CHARM_COUNT; i++) {
+                    int v = 0;
+                    if (ls >> v) charms.owned[i] = (v != 0);
+                }
+            }
             else if (k == "item") {
                 int ty = 0, stat = 0; ls >> ty >> stat;
                 std::string nm; std::getline(ls, nm);
@@ -798,7 +880,7 @@ int main() {
         abilities.pogo     = (abPogo != 0);
 
         // World: pick the saved level + theme, spawn, then restore the checkpoint.
-        if (mapId < 0 || mapId > 2) mapId = 0;
+        if (mapId < 0 || mapId >= AREA_COUNT) mapId = 0;
         map        = areas[mapId];
         worldTheme = areaThemes[mapId];
         spawnInto(map);
@@ -912,11 +994,33 @@ int main() {
             atDoor = map->overlapsDoor(player.getRect());
             if (atDoor && controls.pressed(Action::Up)) {
                 audio.play(Sfx::DOOR);
-                int idx    = (areaIndex(map) + 1) % 3;   // advance one area, wrapping
+                int idx    = (areaIndex(map) + 1) % AREA_COUNT;   // advance one area, wrapping
                 map        = areas[idx];
                 worldTheme = areaThemes[idx];
                 spawnInto(map);
                 atDoor = false;
+            }
+
+            // ── Hub NPCs: walk up + press Up/Interact to talk or open the shop ──
+            atNPC = -1;
+            if (areaIndex(map) == 0) {           // NPCs only exist in the hub
+                for (size_t n = 0; n < hubNPCs.size(); n++) {
+                    if (CheckCollisionRecs(hubNPCs[n].talkZone(), player.getRect())) {
+                        atNPC = (int)n;
+                        if (controls.pressed(Action::Up) && !atDoor) {
+                            if (hubNPCs[n].isShop) {
+                                shopSel = 0;
+                                gameState = GameState::SHOP;
+                            } else {
+                                dialogueName = hubNPCs[n].name;
+                                dialogueLine = hubNPCs[n].line;
+                                gameState = GameState::DIALOGUE;
+                            }
+                            audio.play(Sfx::UI_CONFIRM);
+                        }
+                        break;
+                    }
+                }
             }
 
             // Camera tracks player center, clamped so we never show past the map
@@ -930,7 +1034,7 @@ int main() {
 
             // T key cycles forward through the area progression (debug shortcut)
             if (IsKeyPressed(KEY_T)) {
-                int idx    = (areaIndex(map) + 1) % 3;
+                int idx    = (areaIndex(map) + 1) % AREA_COUNT;
                 map        = areas[idx];
                 worldTheme = areaThemes[idx];
                 spawnInto(map);
@@ -1202,6 +1306,27 @@ int main() {
             }
             if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_C)) gameState = GameState::PLAYING;
         }
+        else if (gameState == GameState::SHOP) {
+            if (IsKeyPressed(KEY_UP))   { shopSel = (shopSel + CHARM_COUNT - 1) % CHARM_COUNT; audio.play(Sfx::UI_MOVE); }
+            if (IsKeyPressed(KEY_DOWN)) { shopSel = (shopSel + 1) % CHARM_COUNT;               audio.play(Sfx::UI_MOVE); }
+            if (IsKeyPressed(KEY_ENTER)) {
+                if (charms.owned[shopSel]) {
+                    audio.play(Sfx::UI_MOVE);                  // already owned
+                } else if (coins >= CHARMS[shopSel].price) {
+                    coins -= CHARMS[shopSel].price;
+                    charms.owned[shopSel] = true;
+                    saveGame();                                // persist the purchase
+                    audio.play(Sfx::PICKUP);
+                } else {
+                    audio.play(Sfx::HURT);                     // can't afford
+                }
+            }
+            if (IsKeyPressed(KEY_ESCAPE)) { gameState = GameState::PLAYING; audio.play(Sfx::UI_CONFIRM); }
+        }
+        else if (gameState == GameState::DIALOGUE) {
+            if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_ESCAPE) || controls.pressed(Action::Up))
+                gameState = GameState::PLAYING;
+        }
         else if (gameState == GameState::PAUSED) {
             if      (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PLAYING;
             else if (IsKeyPressed(KEY_S)) {
@@ -1385,6 +1510,26 @@ int main() {
 
                 for (const EnemyEntity& e : enemies) e.draw();
                 if (boss.active) boss.draw();   // boss + its projectiles/shockwave
+
+                // Hub NPCs: a robed figure (the vendor is gold-trimmed), the name
+                // floating above, and a "talk" prompt when the player is in range.
+                if (areaIndex(map) == 0) {
+                    for (size_t n = 0; n < hubNPCs.size(); n++) {
+                        const NPC& npc = hubNPCs[n];
+                        Color robe = npc.isShop ? Color{180, 150, 70, 255} : Color{90, 110, 170, 255};
+                        DrawRectangleRec(npc.rect(), robe);
+                        DrawRectangleLinesEx(npc.rect(), 2.0f, {230, 225, 240, 220});
+                        DrawCircle((int)(npc.pos.x + 15), (int)(npc.pos.y + 8), 8, {235, 220, 200, 255});
+                        DrawText(npc.name,
+                                 (int)(npc.pos.x + 15) - MeasureText(npc.name, 16)/2,
+                                 (int)npc.pos.y - 22, 16, {235, 225, 250, 230});
+                        if (atNPC == (int)n) {
+                            const char* pr = npc.isShop ? "Up: Shop" : "Up: Talk";
+                            DrawText(pr, (int)(npc.pos.x + 15) - MeasureText(pr, 16)/2,
+                                     (int)npc.pos.y - 42, 16, {255, 230, 140, 255});
+                        }
+                    }
+                }
                 for (const Pickup& p : pickups) {
                     float yo = sinf(p.bob * 3.0f) * 4.0f;
                     Color c = !p.item ? Color{255, 255, 255, 255} :
@@ -1535,6 +1680,16 @@ int main() {
             if (gameState == GameState::SETTINGS)  drawSettingsScreen(audio, fullscreen, settingsSel);
             if (gameState == GameState::CONTROLS)  drawControlsScreen(controls, controlsSel, controlsCol, awaitingBind);
             if (gameState == GameState::CHARMS)    drawCharmsScreen(charms, charmsSel);
+            if (gameState == GameState::SHOP)      drawShopScreen(charms, shopSel, coins);
+            if (gameState == GameState::DIALOGUE) {
+                // A simple framed line at the bottom of the screen.
+                int bh = 120;
+                DrawRectangle(0, SCREEN_H - bh, SCREEN_W, bh, {10, 8, 20, 230});
+                DrawRectangleLines(0, SCREEN_H - bh, SCREEN_W, bh, {120, 110, 160, 200});
+                DrawText(dialogueName, 60, SCREEN_H - bh + 18, 24, {255, 225, 140, 255});
+                DrawText(dialogueLine, 60, SCREEN_H - bh + 54, 22, {220, 215, 235, 255});
+                DrawText("[ Enter / Up to close ]", SCREEN_W - 320, SCREEN_H - 36, 18, {150, 145, 170, 255});
+            }
 
             if (gameState == GameState::GAME_OVER) {
                 DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 160});

@@ -1,5 +1,24 @@
 # Changelog — Ashen Depths
 
+## [V2 #9 — Safe hub: NPCs + charm vendor shop] — 2026-06-26
+Build clean.
+### Added
+- **Hub area** (`assets/levels/hub.txt`): a safe town with **no enemies**, now
+  area **0** in the progression (Hub → Surface → Misty Hollow → Corrupted, doors
+  wrap back to the hub). The run starts here.
+- **NPCs**: walk up and press **Up/Interact** to talk. A **Wanderer** drops lore;
+  the **Charm Vendor** opens the shop. In-range "Up: Talk/Shop" prompt + a
+  bottom dialogue box (`GameState::DIALOGUE`).
+- **Shop** (`GameState::SHOP`): buy charms with **Ash** (coins). Charms now have
+  a **price** and an **owned** flag — the two starter charms are free, the rest
+  must be **bought before they can be equipped** (the equip screen shows locked
+  charms as "buy at shop"). Purchases + ownership persist in `savegame.txt`.
+### Changed
+- Area system widened to **4** (`AREA_COUNT`); ability unlocks shifted (Dash at
+  Hollow = area 2, Wall-Jump/Pogo at Corrupted = area 3).
+
+---
+
 ## [V2 #8 — Charms + notches + equip screen] — 2026-06-26
 Build clean.
 ### Added

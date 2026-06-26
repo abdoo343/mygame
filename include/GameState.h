@@ -10,6 +10,8 @@ enum class GameState {
     SETTINGS,    // volume / fullscreen options (opened from menu or pause)
     CONTROLS,    // rebind keyboard/mouse bindings (opened from settings)
     CHARMS,      // equip charms within a notch budget (Hollow-Knight style)
+    SHOP,        // hub vendor: buy charms with coins
+    DIALOGUE,    // hub NPC line shown over the world
     GAME_OVER
 };
 

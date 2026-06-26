@@ -3,14 +3,15 @@
 
 Edit the LEVELS data below and re-run:  python3 tools/gen_levels.py
 Legend: '#' solid, '.' empty, 'P' player spawn, 'E' enemy spawn,
-        '^' spike, 'D' door, 'C' checkpoint.
+        '^' spike, 'D' door, 'C' checkpoint, 'B' boss spawn.
 """
 import os
 
 W, H = 50, 18           # tiles
 GROUND_ROWS = 3         # solid rows at the bottom
 
-def build(platforms, player, enemies, spikes=None, doors=None, checkpoints=None):
+def build(platforms, player, enemies, spikes=None, doors=None, checkpoints=None,
+          boss=None):
     grid = [['.' for _ in range(W)] for _ in range(H)]
     # ceiling + side walls
     for x in range(W):
@@ -34,11 +35,14 @@ def build(platforms, player, enemies, spikes=None, doors=None, checkpoints=None)
         grid[dr][dc] = 'D'
     for (cr, cc) in (checkpoints or []):
         grid[cr][cc] = 'C'
-    # spawns
+    # spawns (placed last so they win any overlap with hazards/transitions)
     pr, pc = player
     grid[pr][pc] = 'P'
     for (er, ec) in enemies:
         grid[er][ec] = 'E'
+    if boss is not None:
+        br, bc = boss
+        grid[br][bc] = 'B'
     return "\n".join("".join(row) for row in grid) + "\n"
 
 LEVELS = {
@@ -52,13 +56,14 @@ LEVELS = {
         checkpoints=[(14, 24), (14, 40)],        # two rest shrines on the ground
     ),
     "corrupted.txt": build(
-        platforms=[(6, 30, 34), (8, 24, 28), (9, 40, 44),
+        platforms=[(6, 30, 34), (8, 24, 28), (9, 42, 45),
                    (10, 14, 18), (11, 32, 37), (12, 6, 9)],
         player=(13, 2),
         enemies=[(14, 8), (14, 24), (7, 26)],
-        spikes=[(14, 34), (14, 35)],
+        spikes=[(14, 21), (14, 22)],             # moved clear of the boss arena
         doors=[(14, 47)],
-        checkpoints=[(14, 16), (14, 40)],        # two rest shrines on the ground
+        checkpoints=[(14, 16), (14, 30)],        # two rest shrines on the ground
+        boss=(14, 40),                           # The First Corruption — open arena near the far end
     ),
 }
 

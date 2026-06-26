@@ -2,6 +2,7 @@
 #include "GameState.h"
 #include "PlayerEntity.h"
 #include "EnemyEntity.h"
+#include "BossEntity.h"
 #include "Tilemap.h"
 #include "Player.h"     // RPG stats layer (composition); colors.h-free, raylib-safe
 
@@ -272,10 +273,12 @@ int main() {
     PlayerEntity player;
     std::vector<EnemyEntity> enemies;
     std::vector<Pickup>      pickups;
+    BossEntity   boss;                   // The First Corruption — active only on a 'B' map
     float parryFlashTimer = 0.0f;
     float xpFlashTimer    = 0.0f;   // brief "+N XP" popup on a kill
     int   xpFlashAmt      = 0;
     float checkpointFlashTimer = 0.0f;   // brief "Checkpoint reached" flash
+    float bossVictoryFlashTimer = 0.0f;  // "THE CORRUPTION RECEDES" banner on the kill
 
     // ── Game-feel "juice" ──────────────────────────────────────────────────────
     // Screen shake: addShake takes the max of any pending shake so a small jolt
@@ -325,6 +328,15 @@ int main() {
             e.position = { m->enemySpawns[i].x,
                            m->enemySpawns[i].y - e.height };   // rest on the ground tile
             e.stats.emplace(s.id, s.name, 0.0f, 0.0f, 0.0f, 0.0f, s.hp, s.atk, s.xp);
+        }
+
+        // Boss: only this map's 'B' marker activates it. Reset to full HP/phase 1
+        // and rested on its ground tile; otherwise leave it inactive (skipped).
+        boss = BossEntity{};                  // fresh state (clears HP/phase/projectiles)
+        if (m->hasBoss) {
+            boss.active   = true;
+            boss.position = { m->bossSpawn.x,
+                              m->bossSpawn.y - boss.height };   // rest on the ground tile
         }
     };
 
@@ -412,6 +424,57 @@ int main() {
                 }
             }
 
+            // ── Boss: update + boss-attacks-the-player ──────────────────────────
+            // Only when active and still alive (a dead boss keeps updating so its
+            // corpse fade ticks, but it deals no damage).
+            if (boss.active) {
+                boss.update(dt, *map, playerCenter);
+
+                if (boss.alive()) {
+                    // A small helper: resolve ONE boss-hit against the player with
+                    // the same real-hit idiom as the enemy strike — snapshot HP,
+                    // and only earn shake/hit-stop if the player actually took
+                    // damage (dash/i-frame/parry evades it). `guard` is the
+                    // per-attack "already hit this swing" flag so one lunge/shock
+                    // can't tick damage every frame.
+                    auto bossHit = [&](int dmg, bool& guard) {
+                        if (guard) return;
+                        guard = true;
+                        int  before  = player.stats ? player.stats->getCurrentHealth() : 0;
+                        bool parried = player.receiveHit(dmg);
+                        if (parried) {
+                            parryFlashTimer = 0.7f;
+                            addShake(8.0f, 0.22f);
+                            hitStopTimer = fmaxf(hitStopTimer, 0.07f);
+                        } else if (player.stats && player.stats->getCurrentHealth() < before) {
+                            addShake(10.0f, 0.28f);       // a real boss hit landed
+                            hitStopTimer = fmaxf(hitStopTimer, 0.09f);
+                        }
+                    };
+
+                    // Lunge body contact (guarded by boss.swingHit — one hit/lunge).
+                    if (boss.isLungeActive() &&
+                        CheckCollisionRecs(boss.lungeHitbox(), player.getRect()))
+                        bossHit(boss.contactDamage, boss.swingHit);
+
+                    // Shockwave: one tick per wave (guarded by boss.shockHit).
+                    if (boss.shockActive &&
+                        CheckCollisionRecs(boss.shockRect(), player.getRect()))
+                        bossHit(boss.shockDamage, boss.shockHit);
+
+                    // Projectiles: each bolt hits at most once, then is spent so it
+                    // is culled next frame (keeps the volley fair and bounded).
+                    for (BossProjectile& pr : boss.projectiles) {
+                        if (pr.spent) continue;
+                        if (CheckCollisionRecs(pr.rect(), player.getRect())) {
+                            bool dummy = false;           // each projectile is its own one-shot
+                            bossHit(boss.projDamage, dummy);
+                            pr.spent = true;
+                        }
+                    }
+                }
+            }
+
             // Player nail -> the first enemy it overlaps this swing.
             // Damage = attackPower + weapon bonus, doubled on a crit (via stats).
             if (player.isAttacking() && !player.attackHitLanded) {
@@ -449,6 +512,29 @@ int main() {
                         }
                         break;   // one enemy per swing
                     }
+                }
+            }
+
+            // Player nail -> boss (only if the swing didn't already land on an
+            // enemy — one hit per swing, same guard as the enemy loop). The boss
+            // is big, so this is the common target inside the arena.
+            if (boss.active && boss.alive() &&
+                player.isAttacking() && !player.attackHitLanded &&
+                CheckCollisionRecs(player.getAttackHitbox(), boss.rect())) {
+                bool crit = false;
+                int  dmg  = player.stats ? player.stats->rollAttackDamage(crit) : 1;
+                bool wasAlive = boss.alive();
+                boss.receiveDamage(dmg);
+                player.attackHitLanded = true;
+                hitStopTimer = fmaxf(hitStopTimer, 0.05f);
+                addShake(crit ? 7.0f : 4.0f, 0.16f);
+
+                // Boss defeated: a big XP reward, a strong jolt, and a victory flash.
+                if (wasAlive && !boss.alive() && player.stats) {
+                    player.stats->gainExperience(150);
+                    bossVictoryFlashTimer = 3.0f;
+                    addShake(16.0f, 0.55f);
+                    hitStopTimer = fmaxf(hitStopTimer, 0.12f);
                 }
             }
 
@@ -581,6 +667,7 @@ int main() {
                 }
 
                 for (const EnemyEntity& e : enemies) e.draw();
+                if (boss.active) boss.draw();   // boss + its projectiles/shockwave
                 for (const Pickup& p : pickups) {
                     float yo = sinf(p.bob * 3.0f) * 4.0f;
                     Color c = !p.item ? Color{255, 255, 255, 255} :
@@ -594,6 +681,43 @@ int main() {
             EndMode2D();
 
             drawHUD(player, worldTheme);
+
+            // Boss HP bar: a wide bar across the top-center while the boss is alive,
+            // with its name and a phase pip. Drawn in screen space (outside the
+            // camera), under the other flashes.
+            if (boss.active && boss.alive()) {
+                const int barW = 720, barH = 22;
+                const int barX = SCREEN_W / 2 - barW / 2;
+                const int barY = 44;
+                const char* bname = "The First Corruption";
+                DrawText(bname, SCREEN_W / 2 - MeasureText(bname, 20) / 2, barY - 26, 20,
+                         {235, 180, 255, 255});
+
+                DrawRectangle(barX, barY, barW, barH, {25, 8, 20, 230});          // track
+                int mh = boss.maxHP < 1 ? 1 : boss.maxHP;
+                int filled = (int)(barW * ((float)boss.hp / mh));
+                if (filled > 0) {
+                    Color hpcol = (boss.phase == 2) ? Color{220, 60, 70, 255}
+                                                    : Color{160, 60, 200, 255};
+                    DrawRectangle(barX, barY, filled, barH, hpcol);
+                }
+                // 50% phase divider so the phase shift point is legible.
+                DrawRectangle(barX + barW / 2, barY - 3, 2, barH + 6, {255, 230, 120, 220});
+                DrawRectangleLinesEx({(float)barX, (float)barY, (float)barW, (float)barH},
+                                     2.0f, {200, 160, 230, 255});
+                // Phase pip.
+                DrawText(TextFormat("Phase %d", boss.phase), barX + barW + 12, barY + 2, 18,
+                         {235, 200, 255, 255});
+            }
+
+            // Boss defeated banner.
+            if (bossVictoryFlashTimer > 0.0f) {
+                float a = fminf(bossVictoryFlashTimer / 3.0f, 1.0f);
+                const char* vtxt = "THE CORRUPTION RECEDES";
+                DrawText(vtxt, SCREEN_W / 2 - MeasureText(vtxt, 34) / 2, SCREEN_H / 2 - 150, 34,
+                         {255, 220, 130, (unsigned char)(255.0f * a)});
+                bossVictoryFlashTimer -= dt;
+            }
 
             // Parry success flash
             if (parryFlashTimer > 0.0f) {

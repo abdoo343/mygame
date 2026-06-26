@@ -43,6 +43,7 @@ bool Tilemap::loadFromFile(const std::string& path) {
     tiles.assign((size_t)width * height, TileType::EMPTY);
     enemySpawns.clear();
     checkpoints.clear();
+    hasBoss = false;
 
     for (int y = 0; y < height; y++) {
         const std::string& r = rows[y];
@@ -69,6 +70,13 @@ bool Tilemap::loadFromFile(const std::string& path) {
                     // Checkpoint marker. Like 'E', the cell stays EMPTY and its
                     // resting Y is resolved in the second pass below.
                     checkpoints.push_back({ (float)x, (float)y });
+                    break;
+                case 'B':
+                    // Boss spawn (at most one). Like 'E'/'C', the cell stays EMPTY
+                    // and its resting Y is resolved in the second pass below. A
+                    // later 'B' on the same map simply overwrites the earlier one.
+                    bossSpawn = { (float)x, (float)y };
+                    hasBoss   = true;
                     break;
                 default: break;  // '.' or anything else stays EMPTY
             }
@@ -103,6 +111,19 @@ bool Tilemap::loadFromFile(const std::string& path) {
         c.y = groundTop;
     }
 
+    // Resolve the boss spawn's resting Y the same way (only if a 'B' was placed).
+    // bossSpawn currently holds {tileX, tileY}; convert to {pixelX, groundTopY}.
+    if (hasBoss) {
+        int tx = (int)bossSpawn.x;
+        int startTy = (int)bossSpawn.y;
+        float groundTop = startTy * tileSize;
+        for (int ty = startTy; ty < height; ty++) {
+            if (isSolid(tx, ty)) { groundTop = ty * tileSize; break; }
+        }
+        bossSpawn.x = tx * tileSize;
+        bossSpawn.y = groundTop;
+    }
+
     return true;
 }
 
@@ -114,6 +135,7 @@ void Tilemap::loadDefault() {
             tiles[(size_t)y * width + x] = TileType::SOLID;
     playerSpawn = { 120.0f, 480.0f };
     enemySpawns = { { 1000.0f, 15 * tileSize } };
+    hasBoss     = false;
 }
 
 void Tilemap::draw(Color fill, Color edge, Vector2 camTarget,

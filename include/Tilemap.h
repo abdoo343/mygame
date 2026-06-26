@@ -17,6 +17,7 @@ enum class TileType {
 //   'P' = player spawn  (cell itself becomes empty)
 //   'E' = enemy spawn   (cell itself becomes empty)
 //   'C' = checkpoint    (cell itself becomes empty)
+//   'B' = boss spawn    (cell itself becomes empty; at most one per map)
 struct Tilemap {
     int   width    = 0;        // in tiles
     int   height   = 0;        // in tiles
@@ -26,6 +27,8 @@ struct Tilemap {
     Vector2               playerSpawn = {120.0f, 120.0f};
     std::vector<Vector2>  enemySpawns;     // resting top-left of ground below 'E'
     std::vector<Vector2>  checkpoints;     // {pixelX, groundTopY} of ground below 'C'
+    Vector2               bossSpawn   = {0.0f, 0.0f};   // {pixelX, groundTopY} below 'B'
+    bool                  hasBoss     = false;          // true if this map placed a 'B'
 
     // --- Queries ---
     TileType  at(int tx, int ty) const;

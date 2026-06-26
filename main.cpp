@@ -240,6 +240,16 @@ static const EnemySeed ENEMY_TYPES[] = {
 };
 static constexpr int ENEMY_TYPE_COUNT = (int)(sizeof(ENEMY_TYPES) / sizeof(ENEMY_TYPES[0]));
 
+// ── World loot pickup (Phase 6) ───────────────────────────────────────────────
+// Carries a heap Item until the player walks over it (ownership then moves to
+// the bag) or the level is cleared (then it is freed).
+struct Pickup {
+    Vector2   position = {0.0f, 0.0f};
+    Item*     item     = nullptr;
+    float     bob      = 0.0f;
+    Rectangle rect() const { return { position.x - 12.0f, position.y - 12.0f, 24.0f, 24.0f }; }
+};
+
 // ── Entry point ───────────────────────────────────────────────────────────────
 int main() {
     srand((unsigned)time(nullptr));
@@ -254,6 +264,7 @@ int main() {
 
     PlayerEntity player;
     std::vector<EnemyEntity> enemies;
+    std::vector<Pickup>      pickups;
     float parryFlashTimer = 0.0f;
     float xpFlashTimer    = 0.0f;   // brief "+N XP" popup on a kill
     int   xpFlashAmt      = 0;
@@ -278,6 +289,9 @@ int main() {
         player.position = m->playerSpawn;
         player.velocity = {0.0f, 0.0f};
         player.onGround = false;
+
+        for (Pickup& p : pickups) delete p.item;   // free any uncollected drops
+        pickups.clear();
 
         enemies.clear();
         for (size_t i = 0; i < m->enemySpawns.size(); i++) {
@@ -359,15 +373,43 @@ int main() {
                         e.receiveDamage(dmg);
                         player.attackHitLanded = true;
 
-                        // Kill -> award XP (loot pickup is dropped in the Phase 6 block)
+                        // Kill -> award XP, then roll for a loot drop
                         if (!e.alive() && player.stats) {
                             int gained = e.getXP();
                             player.stats->gainExperience(gained);
                             xpFlashTimer = 1.2f;
                             xpFlashAmt   = gained;
+
+                            // Drop table mirrors the old CombatManager lootHandler.
+                            if (rand() % 100 < 30 + player.stats->getTotalLuck()) {
+                                Item* drop = nullptr;
+                                switch (rand() % 3) {
+                                    case 0:  drop = new Consumable(201, "Health Potion", "Restores 50 HP", 50); break;
+                                    case 1:  drop = new Weapon(202, "Iron Sword", "A sturdy blade", 15);        break;
+                                    default: drop = new Armor(203, "Leather Armor", "Light protection", 10);    break;
+                                }
+                                Rectangle er = e.rect();
+                                Pickup p;
+                                p.position = { er.x + er.width * 0.5f, er.y + er.height * 0.5f };
+                                p.item     = drop;
+                                pickups.push_back(p);
+                            }
                         }
                         break;   // one enemy per swing
                     }
+                }
+            }
+
+            // Collect loot the player walks over (only if the bag has room)
+            for (size_t i = 0; i < pickups.size(); ) {
+                pickups[i].bob += dt;
+                bool canHold = player.stats &&
+                               player.stats->myBag.getCount() < player.stats->myBag.getCapacity();
+                if (canHold && CheckCollisionRecs(pickups[i].rect(), player.getRect())) {
+                    player.stats->pickUpItem(pickups[i].item);   // ownership -> bag
+                    pickups.erase(pickups.begin() + i);
+                } else {
+                    i++;   // bag full or not touching -> leave it on the ground
                 }
             }
 
@@ -442,6 +484,15 @@ int main() {
             BeginMode2D(cam);
                 map->draw(pal.platformFill, pal.platformEdge, cam.target, SCREEN_W, SCREEN_H);
                 for (const EnemyEntity& e : enemies) e.draw();
+                for (const Pickup& p : pickups) {
+                    float yo = sinf(p.bob * 3.0f) * 4.0f;
+                    Color c = !p.item ? Color{255, 255, 255, 255} :
+                              p.item->getType() == ITEM_WEAPON ? Color{255, 150, 120, 255} :
+                              p.item->getType() == ITEM_ARMOR  ? Color{150, 190, 255, 255} :
+                                                                 Color{150, 255, 170, 255};
+                    DrawCircle((int)p.position.x, (int)(p.position.y + yo), 9, c);
+                    DrawCircleLines((int)p.position.x, (int)(p.position.y + yo), 12, {255, 255, 255, 130});
+                }
                 player.draw();
             EndMode2D();
 

@@ -473,6 +473,11 @@ int main() {
     const int SOUL_MAX      = 99;
     const int SOUL_PER_HIT  = 11;   // gained per landed hit (enemy or boss)
     const int FOCUS_COST    = 33;   // soul spent per heal
+
+    // --- Posture / deflect tuning (Sekiro-style) ---
+    const float POSTURE_PER_DEFLECT = 40.0f;  // a deflect chips ~40% of the meter (≈3 to break)
+    const float POSTURE_PER_HIT     = 8.0f;   // aggression contributes a little too
+    const int   DEATHBLOW_MULT      = 3;      // damage multiplier on a staggered foe
     const int FOCUS_HEAL    = 25;   // HP restored (one mask)
     float focusTimer    = 0.0f;
     const float FOCUS_TIME  = 0.9f; // channel time to complete a heal
@@ -849,7 +854,9 @@ int main() {
                 e.update(dt, *map, playerCenter);
                 if (!e.alive()) continue;
 
-                // Enemy strike -> player. A parry deflects it and stuns the enemy.
+                // Enemy strike -> player. A Sekiro-style deflect builds the
+                // enemy's posture instead of immediately stunning it; filling the
+                // meter breaks the posture into a long, open STAGGER.
                 if (e.isStriking() && !e.strikeLanded &&
                     CheckCollisionRecs(e.getAttackHitbox(), player.getRect())) {
                     // Snapshot health so we can tell a REAL hit (health dropped)
@@ -859,11 +866,20 @@ int main() {
                     bool parried = player.receiveHit(e.getAttackDamage());
                     e.strikeLanded = true;
                     if (parried) {
-                        e.getStunned(1.5f);
+                        bool broke = e.addPosture(POSTURE_PER_DEFLECT);
+                        // Shove the enemy back a touch so a deflect reads physically.
+                        e.velocity.x = (e.position.x < player.position.x ? -1.0f : 1.0f) * 140.0f;
                         parryFlashTimer = 0.7f;
-                        addShake(7.0f, 0.20f);
-                        hitStopTimer = fmaxf(hitStopTimer, 0.07f);
-                        audio.play(Sfx::PARRY);
+                        if (broke) {                       // posture shattered -> stagger
+                            e.breakPosture();
+                            addShake(11.0f, 0.32f);
+                            hitStopTimer = fmaxf(hitStopTimer, 0.12f);
+                            audio.play(Sfx::ENEMY_DIE);    // a heavier "crack" cue
+                        } else {                           // a clean deflect
+                            addShake(7.0f, 0.20f);
+                            hitStopTimer = fmaxf(hitStopTimer, 0.07f);
+                            audio.play(Sfx::PARRY);
+                        }
                     } else if (player.stats && player.stats->getCurrentHealth() < before) {
                         addShake(9.0f, 0.25f);            // a real hit landed
                         hitStopTimer = fmaxf(hitStopTimer, 0.08f);
@@ -939,9 +955,15 @@ int main() {
                     if (CheckCollisionRecs(player.getAttackHitbox(), e.rect())) {
                         bool crit = false;
                         int  dmg  = player.stats ? player.stats->rollAttackDamage(crit) : 1;
+                        // Deathblow: a staggered foe takes amplified damage on the
+                        // next hit, which also spends the open window.
+                        bool deathblow = e.staggered;
+                        if (deathblow) { dmg *= DEATHBLOW_MULT; e.staggered = false; }
+                        else           { e.addPosture(POSTURE_PER_HIT); }   // aggression chips posture
                         e.receiveDamage(dmg);
                         player.attackHitLanded = true;
-                        hitStopTimer = fmaxf(hitStopTimer, 0.045f);   // brief impact freeze on a clean nail hit
+                        hitStopTimer = fmaxf(hitStopTimer, deathblow ? 0.12f : 0.045f);
+                        if (deathblow) addShake(10.0f, 0.30f);        // meaty deathblow jolt
                         audio.play(e.alive() ? Sfx::ENEMY_HIT : Sfx::ENEMY_DIE);
                         if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
                         if (player.isDownAttacking()) player.pogoBounce();   // Boko: bounce off the foe

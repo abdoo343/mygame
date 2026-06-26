@@ -60,6 +60,19 @@ struct EnemyEntity {
     float hitFlashTimer = 0.0f;
     float alertTimer    = 0.0f;   // "!" pop the moment it spots the player
 
+    // --- Posture (Sekiro-style deflect meter) ---
+    // Deflecting the enemy's strikes builds posture fast; landing nail hits builds
+    // it a little. When it fills, the enemy is STAGGERED: a long, open window where
+    // the next hit is an amplified "deathblow". Posture drains after a grace period
+    // without pressure, so you must keep the offensive up to break it.
+    float posture          = 0.0f;
+    float postureMax       = 100.0f;
+    float postureRegen     = 26.0f;   // drain per second once recovery begins
+    float postureGraceTime = 1.3f;    // grace after the last gain before draining
+    float postureGraceTimer= 0.0f;
+    float staggerTime      = 2.4f;    // how long a posture-break keeps it open
+    bool  staggered        = false;   // true during the deathblow window
+
     EnemyState state = EnemyState::PATROL;
 
     bool      alive()      const { return stats.has_value() && stats->checkAlive(); }
@@ -76,6 +89,8 @@ struct EnemyEntity {
 
     void receiveDamage(int dmg);
     void getStunned(float dur);
+    bool addPosture(float amount);   // returns true if this push broke posture
+    void breakPosture();             // enter the staggered deathblow window
     void update(float dt, const Tilemap& map, Vector2 playerCenter);
     void collideWithMap(float dt, const Tilemap& map);
     void draw() const;

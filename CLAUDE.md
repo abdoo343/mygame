@@ -34,7 +34,7 @@
 - [x] **Re-tune أساسي:** قفز أضعف (-1200→-1050) + momentum easing · شِيل leveling/XP/شاشة LEVEL_UP · شِيل الجرعات (الشفاء SOUL فقط). ✓
 - [x] **Input abstraction:** نظام Action→binding (كيبورد+ماوس) عبر `InputMap` (primary+secondary)، شاشة CONTROLS لإعادة التعيين، محفوظ بـ settings.cfg. الضربة/الباري على الماوس افتراضياً، الجمب صار Space. ✓
 - [x] **Ability gating:** `Abilities` (dash/wall-jump/pogo مقفولة بالبداية) · `PlayerEntity::can()` يبوّب القدرات بـ handleInput · فتح عند دخول منطقة (Hollow→Dash، Corrupted→Wall-Jump+Pogo) + بانر "NEW ABILITY" · محفوظ بالـ save. ✓
-- [ ] **Sekiro parry:** deflect + posture للأعداء، stagger عند كسر الـ posture.
+- [x] **Sekiro parry:** الديفلكت يبني posture للعدو (~40% كل ديفلكت، ≈3 يكسرها) · كسرها → STAGGER طويل (~2.4ث) + deathblow بضربة ×3 · شريط posture ذهبي + يتراجع لو ما تضغط. ✓
 - [ ] **أعداء V2:** دروع (armor/shield تنكسر) · طيّارة · قفّازة تطاردك (HK-style) · كومبوهات + حركات خاصة.
 - [x] **عملة + اقتصاد:** drops حسب القوة (`3+maxHP/10`، بوس 100) · محفظة "Ash" بالـ HUD · محفوظة بالـ save. ✓
 - [ ] **چارمات:** data-driven + notches + شاشة تجهيز.

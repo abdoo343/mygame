@@ -51,10 +51,42 @@ void EnemyEntity::getStunned(float dur) {
     cooldownTimer = atkCooldown;
 }
 
+// Build posture. Refreshes the regen grace so sustained pressure keeps it from
+// draining. Returns true exactly when this push fills the meter (a break), but
+// not while already staggered — you can't double-break.
+bool EnemyEntity::addPosture(float amount) {
+    if (!alive() || staggered) return false;
+    posture += amount;
+    postureGraceTimer = postureGraceTime;
+    if (posture >= postureMax) {
+        posture = postureMax;
+        return true;
+    }
+    return false;
+}
+
+// Posture broke: enter the long, wide-open stagger (a stun flagged as a
+// deathblow window). posture is held full for the duration, then reset on
+// recovery in update().
+void EnemyEntity::breakPosture() {
+    staggered = true;
+    posture   = postureMax;
+    getStunned(staggerTime);
+}
+
 void EnemyEntity::update(float dt, const Tilemap& map, Vector2 playerCenter) {
     if (hitFlashTimer > 0.0f) hitFlashTimer -= dt;
     if (alertTimer    > 0.0f) alertTimer    -= dt;
     if (cooldownTimer > 0.0f) cooldownTimer -= dt;
+
+    // Posture recovery: after a grace period without fresh pressure, the meter
+    // bleeds back down. Frozen while staggered (it stays pinned full there).
+    if (postureGraceTimer > 0.0f) {
+        postureGraceTimer -= dt;
+    } else if (!staggered && posture > 0.0f) {
+        posture -= postureRegen * dt;
+        if (posture < 0.0f) posture = 0.0f;
+    }
 
     // States that don't walk still fall and resolve against the map.
     auto settle = [&]() {
@@ -68,7 +100,12 @@ void EnemyEntity::update(float dt, const Tilemap& map, Vector2 playerCenter) {
     if (state == EnemyState::STUNNED) {
         stunTimer -= dt;
         settle();
-        if (stunTimer <= 0.0f) state = EnemyState::PATROL;
+        if (stunTimer <= 0.0f) {
+            state     = EnemyState::PATROL;
+            staggered = false;        // recovered
+            posture   = 0.0f;         // posture is spent after a stagger
+            postureGraceTimer = 0.0f;
+        }
         return;
     }
 
@@ -249,13 +286,17 @@ void EnemyEntity::draw() const {
     bool windup  = (state == EnemyState::WINDUP);
     bool chasing = (state == EnemyState::CHASE) || (state == EnemyState::STRIKE);
 
+    // Staggered gets its own hot-gold tint so the deathblow window reads at a
+    // glance; a plain stun (rare now) stays purple.
     Color body =
-        stunned ? Color{190, 110, 210, 255} :
-        chasing ? Color{205, 70,  55,  255} :
-                  Color{150, 70,  70,  255};
+        staggered ? Color{245, 200, 90,  255} :
+        stunned   ? Color{190, 110, 210, 255} :
+        chasing   ? Color{205, 70,  55,  255} :
+                    Color{150, 70,  70,  255};
     Color edge =
-        stunned ? Color{230, 170, 255, 255} :
-                  Color{220, 110, 90,  255};
+        staggered ? Color{255, 240, 170, 255} :
+        stunned   ? Color{230, 170, 255, 255} :
+                    Color{220, 110, 90,  255};
 
     DrawRectangleRec(rect(), body);
     DrawRectangleLinesEx(rect(), 2.0f, edge);
@@ -294,12 +335,26 @@ void EnemyEntity::draw() const {
         DrawRectangle((int)position.x, (int)position.y - 12, filled, 7, {210, 50, 50, 255});
     DrawRectangleLinesEx({position.x, position.y - 12.0f, width, 7.0f}, 1.0f, {120, 40, 40, 255});
 
+    // Posture bar (just above the HP bar): a thin gold meter. Only shown once
+    // some posture has built so resting enemies aren't cluttered. Pulses when full.
+    if (posture > 0.5f) {
+        DrawRectangle((int)position.x, (int)position.y - 20, (int)width, 5, {35, 28, 10, 255});
+        int pf = (int)(width * (posture / postureMax));
+        bool full = staggered || posture >= postureMax;
+        Color pcol = full ? Color{255, 240, 150, 255} : Color{235, 185, 70, 255};
+        if (pf > 0) DrawRectangle((int)position.x, (int)position.y - 20, pf, 5, pcol);
+        DrawRectangleLinesEx({position.x, position.y - 20.0f, width, 5.0f}, 1.0f, {120, 95, 40, 255});
+    }
+
     // Alert "!" the moment it spots the player
     if (alertTimer > 0.0f)
-        DrawText("!", (int)(position.x + width * 0.5f) - 3, (int)position.y - 34, 26,
+        DrawText("!", (int)(position.x + width * 0.5f) - 3, (int)position.y - 38, 26,
                  {255, 230, 80, 255});
 
-    if (stunned)
-        DrawText("STUNNED", (int)position.x - 6, (int)position.y - 30, 12,
+    if (staggered)
+        DrawText("STAGGERED", (int)position.x - 14, (int)position.y - 36, 14,
+                 {255, 235, 150, 235});
+    else if (stunned)
+        DrawText("STUNNED", (int)position.x - 6, (int)position.y - 36, 12,
                  {230, 170, 255, 220});
 }

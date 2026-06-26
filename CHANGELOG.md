@@ -1,5 +1,25 @@
 # Changelog — Ashen Depths
 
+## [V2 #6 — Sekiro-style parry: enemy posture + stagger] — 2026-06-26
+Build clean.
+### Added
+- **Enemy posture meter** (`EnemyEntity::posture`): a deflect no longer just
+  stuns — it **chips ~40% of the posture meter** (≈3 deflects to break) and
+  shoves the enemy back. Landing nail hits chips a little too. Posture **drains**
+  after a grace period without pressure, so you must stay on the offensive.
+- **Stagger / deathblow**: filling the meter **breaks posture** → a long (~2.4s)
+  wide-open STAGGER (hot-gold tint + "STAGGERED" tag), and the next hit is an
+  amplified **deathblow** (×3 damage) that spends the window. Heavier shake,
+  hit-stop and a "crack" cue on the break.
+- A thin **gold posture bar** above each enemy's HP bar (shown only once posture
+  has built), pulsing when full.
+### Changed
+- `addPosture()` / `breakPosture()` on `EnemyEntity`; the old flat 1.5s
+  parry-stun is replaced by the posture path. Posture/stagger reset on recovery
+  and on re-seed.
+
+---
+
 ## [V2 #5 — Story-gated abilities] — 2026-06-26
 Build clean.
 ### Added

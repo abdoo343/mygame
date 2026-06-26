@@ -656,7 +656,16 @@ int main() {
                 bool onSpikes = map->overlapsSpike(spikeProbe);
                 if (player.onGround && !onSpikes) lastSafePos = player.position;
 
-                if (onSpikes && !player.isInvulnerable()) {
+                // Boko on spikes: a down-attack from above bounces off them
+                // (Hollow-Knight pogo) instead of taking the hit — resolved before
+                // the contact-damage check so it takes priority.
+                if (player.isDownAttacking() && !player.attackHitLanded &&
+                    map->overlapsSpike(player.getAttackHitbox())) {
+                    player.pogoBounce();
+                    player.attackHitLanded = true;
+                    audio.play(Sfx::PARRY);
+                }
+                else if (onSpikes && !player.isInvulnerable()) {
                     int before = player.stats ? player.stats->getCurrentHealth() : 0;
                     player.receiveHit(SPIKE_DAMAGE);          // armor mitigates; grants i-frames
                     if (player.stats && player.stats->getCurrentHealth() < before) {
@@ -803,6 +812,7 @@ int main() {
                         hitStopTimer = fmaxf(hitStopTimer, 0.045f);   // brief impact freeze on a clean nail hit
                         audio.play(e.alive() ? Sfx::ENEMY_HIT : Sfx::ENEMY_DIE);
                         if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
+                        if (player.isDownAttacking()) player.pogoBounce();   // Boko: bounce off the foe
 
                         // Kill: a punchy jolt + a coin drop scaled by the foe's
                         // toughness (no XP/leveling in V2 — progression is charms +
@@ -834,6 +844,7 @@ int main() {
                 addShake(crit ? 7.0f : 4.0f, 0.16f);
                 audio.play(Sfx::BOSS_HIT);
                 if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
+                if (player.isDownAttacking()) player.pogoBounce();   // Boko: bounce off the boss
 
                 // Boss defeated: a strong jolt, a victory flash, and a big purse.
                 if (wasAlive && !boss.alive() && player.stats) {
@@ -1172,7 +1183,7 @@ int main() {
                 DrawText(dtxt, SCREEN_W/2 - w/2, SCREEN_H/2 + 94, 22, {220, 195, 255, 255});
             }
 
-            const char* hint = "Z/J Attack  |  X/K Parry  |  Shift Dash  |  F Focus (heal)  |  I Bag  |  T Theme  |  ESC Pause";
+            const char* hint = "Z/J Attack (+Down = Pogo)  |  X/K Parry  |  Shift Dash  |  F Focus (heal)  |  I Bag  |  T Theme  |  ESC Pause";
             DrawText(hint, SCREEN_W/2 - MeasureText(hint, 15)/2, SCREEN_H - 28, 15, {80, 70, 100, 255});
 
             if (gameState == GameState::PAUSED)    drawPauseOverlay();

@@ -1,5 +1,17 @@
 # Changelog — Ashen Depths
 
+## [V2 #3 — Boko: the pogo bounce] — 2026-06-26
+Build clean.
+### Added
+- **Down-attack pogo** ("Boko"): attacking while airborne and holding **Down**
+  swings the nail downward; connecting with an enemy, the boss, or **spikes**
+  bounces the player upward like a jump and **refreshes the air-dash** — so you
+  can chain off foes and clear spike pits from above (Hollow-Knight style).
+- A spike pogo takes priority over the spike's contact damage (you bop it from
+  above instead of getting hurt). Downward slash visual + a ping on a spike pogo.
+
+---
+
 ## [V2 #2 — Currency] — 2026-06-26
 Build clean.
 ### Added

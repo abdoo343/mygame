@@ -62,6 +62,16 @@ struct PlayerEntity {
     float attackCooldownTimer = 0.0f;
     bool  attackHitLanded     = false;
 
+    // --- Down-attack / pogo ("Boko") ---
+    // Attacking while airborne + holding Down swings the nail DOWNWARD. If that
+    // hitbox connects with an enemy, the boss, or spikes, the player bounces back
+    // up like a jump (and the air-dash refreshes) — Hollow-Knight style, lets you
+    // chain off foes and clear spike pits from above.
+    bool  downAttacking = false;     // true during a downward swing
+    float pogoForce     = -820.0f;   // upward bounce velocity on a connected pogo
+    bool  isDownAttacking() const { return isAttacking() && downAttacking; }
+    void  pogoBounce();              // launch up + refresh the air-dash
+
     // --- Parry ---
     float parryWindow         = 0.15f;
     float parryTimer          = 0.0f;

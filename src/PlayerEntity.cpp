@@ -8,8 +8,22 @@ Rectangle PlayerEntity::getRect() const {
 }
 
 Rectangle PlayerEntity::getAttackHitbox() const {
+    // A down-attack reaches BELOW the feet (for the pogo); a normal swing reaches
+    // out in the facing direction.
+    if (downAttacking)
+        return { position.x - 4.0f, position.y + height, width + 8.0f, 30.0f };
     float hbX = facingRight ? position.x + width : position.x - 42.0f;
     return {hbX, position.y + height * 0.25f, 42.0f, 22.0f};
+}
+
+// A connected down-attack bounces the player upward like a jump and refreshes
+// the single air-dash, so pogos can be chained off enemies/spikes.
+void PlayerEntity::pogoBounce() {
+    velocity.y  = pogoForce;
+    onGround    = false;
+    airDashUsed = false;          // a pogo refreshes the air-dash
+    coyoteTimer = 0.0f;
+    action      = PlayerAction::JUMPING;
 }
 
 // A parry deflects the blow entirely (no damage). Otherwise the hit is routed
@@ -144,12 +158,13 @@ void PlayerEntity::handleInput(float dt) {
     if (!jumpHeld && velocity.y < -400.0f)
         velocity.y *= 0.80f;
 
-    // Attack: Z or J
+    // Attack: Z or J. Airborne + holding Down turns it into a downward pogo swing.
     if ((IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_J)) &&
         attackCooldownTimer <= 0.0f && !isParrying()) {
         attackTimer         = attackDuration;
         attackCooldownTimer = attackCooldown;
         attackHitLanded     = false;
+        downAttacking       = !onGround && (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN));
         action              = PlayerAction::ATTACKING;
     }
 
@@ -186,6 +201,7 @@ void PlayerEntity::applyPhysics(float dt) {
             ? (velocity.x != 0.0f ? PlayerAction::RUNNING : PlayerAction::IDLE)
             : PlayerAction::FALLING;
     };
+    if (attackTimer <= 0.0f) downAttacking = false;   // down-swing ended -> normal nail
     if (attackTimer <= 0.0f && action == PlayerAction::ATTACKING) action = restoreAction();
     if (parryTimer  <= 0.0f && action == PlayerAction::PARRYING)  action = restoreAction();
     if (dashTimer   <= 0.0f && action == PlayerAction::DASHING)   action = restoreAction();
@@ -395,12 +411,21 @@ void PlayerEntity::draw() const {
         unsigned char sa = (unsigned char)(230.0f * t);
         Rectangle hb = getAttackHitbox();
         DrawRectangleRec(hb, {200, 220, 255, (unsigned char)(45.0f * t)});
-        float y1 = position.y + height * 0.20f;
-        float y2 = position.y + height * 0.72f;
-        float x1 = facingRight ? position.x + width        : position.x;
-        float x2 = facingRight ? position.x + width + 38.0f : position.x - 38.0f;
-        DrawLineEx({x1, y1},          {x2, y2},          3.5f, {220, 235, 255, sa});
-        DrawLineEx({x1, y1 + 5.0f},   {x2, y2 - 5.0f},   2.0f, {180, 200, 255, (unsigned char)(sa / 2)});
+        if (downAttacking) {
+            // A downward crescent under the feet for the pogo.
+            float yb = position.y + height;
+            DrawLineEx({position.x - 2.0f,        yb + 6.0f},
+                       {position.x + width + 2.0f, yb + 6.0f}, 3.5f, {220, 235, 255, sa});
+            DrawLineEx({position.x + width * 0.5f, yb},
+                       {position.x + width * 0.5f, yb + 24.0f}, 3.0f, {180, 200, 255, sa});
+        } else {
+            float y1 = position.y + height * 0.20f;
+            float y2 = position.y + height * 0.72f;
+            float x1 = facingRight ? position.x + width        : position.x;
+            float x2 = facingRight ? position.x + width + 38.0f : position.x - 38.0f;
+            DrawLineEx({x1, y1},          {x2, y2},          3.5f, {220, 235, 255, sa});
+            DrawLineEx({x1, y1 + 5.0f},   {x2, y2 - 5.0f},   2.0f, {180, 200, 255, (unsigned char)(sa / 2)});
+        }
     }
 
     // Parry deflect ring

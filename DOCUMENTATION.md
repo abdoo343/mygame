@@ -9,6 +9,13 @@ This document is the single overview of everything the project contains and how
 it fits together. For the chronological history see [CHANGELOG.md](CHANGELOG.md);
 for the working agreement and roadmap see [CLAUDE.md](CLAUDE.md).
 
+> **V2 systems** (rebindable input, story-gated abilities, Sekiro posture/stagger,
+> enemy kinds, charms, the hub/shop, the map + Seven Sins codex, portals, the
+> fullscreen fix) are documented in depth — function and variable level, no
+> emoji — in [DOCUMENTATION_V2.md](DOCUMENTATION_V2.md). The controls table below
+> reflects V1; the current default bindings live in `InputMap::resetDefaults` and
+> are rebindable in Settings → Controls.
+
 ---
 
 ## 1. Build & Run

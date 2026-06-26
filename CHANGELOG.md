@@ -1,5 +1,18 @@
 # Changelog — Ashen Depths
 
+## [V2 #13 — Detailed V2 documentation] — 2026-06-26
+Build clean (docs only).
+### Added
+- **`DOCUMENTATION_V2.md`**: an in-depth, emoji-free walkthrough of every V2
+  system — the virtual-resolution render target + borderless fullscreen, the
+  `InputMap` rebind layer, `Abilities` gating, the posture/stagger/deathblow
+  loop, the enemy kinds (flyer/hopper/armored) + combos, the `Charms` system,
+  the hub/NPCs/shop, the map + Seven Sins codex, and portals — down to function
+  names, variable names, the encodings, and the save/settings file formats.
+- A pointer to it from `DOCUMENTATION.md`.
+
+---
+
 ## [V2 #12 — Seven-sins content table + Codex] — 2026-06-26
 Build clean.
 ### Added

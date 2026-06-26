@@ -12,6 +12,7 @@ enum class GameState {
     CHARMS,      // equip charms within a notch budget (Hollow-Knight style)
     SHOP,        // hub vendor: buy charms with coins
     DIALOGUE,    // hub NPC line shown over the world
+    MAP,         // world map: area graph + current-area minimap
     GAME_OVER
 };
 

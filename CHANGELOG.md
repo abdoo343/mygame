@@ -1,5 +1,17 @@
 # Changelog — Ashen Depths
 
+## [V2 #10 — World map screen] — 2026-06-26
+Build clean.
+### Added
+- **Map screen** (`GameState::MAP`, opened with **M**): a horizontal **area
+  node-graph** (Hub → Surface → Misty Hollow → Corrupted) with the current node
+  pulsing and **undiscovered areas shown as "???"**, plus a **minimap** of the
+  current area drawn by scaling its solid tiles into a box with the **player
+  marked**. Visited areas are tracked (`areaVisited`) on entry and **persist in
+  the save**.
+
+---
+
 ## [V2 #9 — Safe hub: NPCs + charm vendor shop] — 2026-06-26
 Build clean.
 ### Added

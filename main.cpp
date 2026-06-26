@@ -433,6 +433,58 @@ static void drawShopScreen(const CharmLoadout& charms, int sel, int coins) {
     DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 44, 18, {165, 160, 185, 255});
 }
 
+// ── World map screen ──────────────────────────────────────────────────────────
+// Two parts: a horizontal node-graph of the area progression (current node
+// pulses, undiscovered areas read "???"), and a minimap of the CURRENT area
+// drawn by scaling its solid tiles into a box with the player marked.
+static void drawMapScreen(const char* const* areaNames, int areaCount, int current,
+                          const bool* visited, const Tilemap& map, Vector2 playerCenter) {
+    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {6, 5, 14, 238});
+    const char* t = "MAP";
+    DrawText(t, SCREEN_W/2 - MeasureText(t, 42)/2, 36, 42, {220, 215, 245, 255});
+
+    // --- Area node graph ---
+    int gx0 = SCREEN_W/2 - (areaCount - 1) * 150 / 2;
+    int gy  = 150;
+    for (int i = 0; i < areaCount; i++) {
+        int nx = gx0 + i * 150;
+        if (i > 0) DrawLine(gx0 + (i-1)*150, gy, nx, gy, {110, 100, 140, 255});  // connector
+        bool disc = visited[i];
+        bool cur  = (i == current);
+        float pulse = cur ? (0.6f + 0.4f * sinf((float)GetTime() * 4.0f)) : 1.0f;
+        Color node = !disc ? Color{50, 48, 64, 255}
+                   : cur    ? Color{255, (unsigned char)(210 * pulse), 120, 255}
+                            : Color{150, 150, 180, 255};
+        DrawCircle(nx, gy, cur ? 16 : 12, node);
+        DrawCircleLines(nx, gy, cur ? 16 : 12, {220, 215, 240, 220});
+        const char* nm = disc ? areaNames[i] : "???";
+        DrawText(nm, nx - MeasureText(nm, 16)/2, gy + 24, 16,
+                 cur ? (Color){255, 230, 150, 255} : (Color){190, 185, 210, 255});
+    }
+
+    // --- Minimap of the current area ---
+    const int boxX = SCREEN_W/2 - 320, boxY = 250, boxW = 640, boxH = 280;
+    DrawRectangle(boxX, boxY, boxW, boxH, {12, 10, 24, 255});
+    DrawRectangleLines(boxX, boxY, boxW, boxH, {110, 100, 140, 220});
+    if (map.width > 0 && map.height > 0) {
+        float cw = (float)boxW / map.width;
+        float ch = (float)boxH / map.height;
+        for (int ty = 0; ty < map.height; ty++)
+            for (int tx = 0; tx < map.width; tx++)
+                if (map.isSolid(tx, ty))
+                    DrawRectangle((int)(boxX + tx * cw), (int)(boxY + ty * ch),
+                                  (int)ceilf(cw), (int)ceilf(ch), {70, 80, 110, 255});
+        // Player marker.
+        float px = boxX + (playerCenter.x / map.pixelWidth())  * boxW;
+        float py = boxY + (playerCenter.y / map.pixelHeight()) * boxH;
+        DrawCircle((int)px, (int)py, 5, {255, 220, 120, 255});
+        DrawCircleLines((int)px, (int)py, 7, {255, 255, 255, 200});
+    }
+
+    const char* hint = "M / ESC to close";
+    DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 44, 18, {165, 160, 185, 255});
+}
+
 // ── Hub NPC ───────────────────────────────────────────────────────────────────
 // A non-combat character standing in the safe hub. Walk up and press Up/Interact
 // to read its line; the vendor opens the shop instead.
@@ -681,6 +733,8 @@ int main() {
     WorldTheme areaThemes[4] = { WorldTheme::SURFACE, WorldTheme::SURFACE,
                                  WorldTheme::TRANSITION, WorldTheme::CORRUPTED };
     const int  AREA_COUNT    = 4;
+    const char* AREA_NAMES[4] = { "The Hub", "Surface", "Misty Hollow", "Corrupted Depths" };
+    bool areaVisited[4] = { false, false, false, false };   // for the map screen
     auto areaIndex = [&](Tilemap* m) -> int {
         for (int i = 0; i < AREA_COUNT; i++) if (areas[i] == m) return i;
         return 0;
@@ -741,6 +795,7 @@ int main() {
         activeCheckpoint = -1;
         resetEnemiesAndPickups(m);
         unlockForArea(areaIndex(m));   // grant this area's story abilities (once)
+        areaVisited[areaIndex(m)] = true;   // mark discovered for the map
     };
     spawnInto(map);
 
@@ -778,6 +833,9 @@ int main() {
         f << "\n";
         f << "owned";
         for (int i = 0; i < CHARM_COUNT; i++) f << " " << (charms.owned[i] ? 1 : 0);
+        f << "\n";
+        f << "visited";
+        for (int i = 0; i < AREA_COUNT; i++) f << " " << (areaVisited[i] ? 1 : 0);
         f << "\n";
         f << "bag "        << s->myBag.getCount()           << "\n";
         for (int i = 0; i < s->myBag.getCount(); i++) {
@@ -835,6 +893,12 @@ int main() {
                 for (int i = 0; i < CHARM_COUNT; i++) {
                     int v = 0;
                     if (ls >> v) charms.owned[i] = (v != 0);
+                }
+            }
+            else if (k == "visited") {
+                for (int i = 0; i < AREA_COUNT; i++) {
+                    int v = 0;
+                    if (ls >> v) areaVisited[i] = (v != 0);
                 }
             }
             else if (k == "item") {
@@ -1288,7 +1352,11 @@ int main() {
             if      (IsKeyPressed(KEY_ESCAPE))        gameState = GameState::PAUSED;
             else if (controls.pressed(Action::Inventory)) gameState = GameState::INVENTORY;
             else if (IsKeyPressed(KEY_C))             { charmsSel = 0; gameState = GameState::CHARMS; }
+            else if (IsKeyPressed(KEY_M))             { gameState = GameState::MAP; audio.play(Sfx::UI_CONFIRM); }
           }   // end live (non-frozen) PLAYING update
+        }
+        else if (gameState == GameState::MAP) {
+            if (IsKeyPressed(KEY_M) || IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PLAYING;
         }
         else if (gameState == GameState::CHARMS) {
             if (IsKeyPressed(KEY_UP))   { charmsSel = (charmsSel + CHARM_COUNT - 1) % CHARM_COUNT; audio.play(Sfx::UI_MOVE); }
@@ -1672,7 +1740,7 @@ int main() {
                 DrawText(dtxt, SCREEN_W/2 - w/2, SCREEN_H/2 + 94, 22, {220, 195, 255, 255});
             }
 
-            const char* hint = "Space Jump | J/LMB Attack (+Down Pogo) | K/RMB Parry | Shift Dash | F Focus | I Bag | C Charms | T Theme | ESC Pause";
+            const char* hint = "Space Jump | J/LMB Attack (+Down Pogo) | K/RMB Parry | Shift Dash | F Focus | I Bag | C Charms | M Map | ESC Pause";
             DrawText(hint, SCREEN_W/2 - MeasureText(hint, 15)/2, SCREEN_H - 28, 15, {80, 70, 100, 255});
 
             if (gameState == GameState::PAUSED)    drawPauseOverlay();
@@ -1681,6 +1749,11 @@ int main() {
             if (gameState == GameState::CONTROLS)  drawControlsScreen(controls, controlsSel, controlsCol, awaitingBind);
             if (gameState == GameState::CHARMS)    drawCharmsScreen(charms, charmsSel);
             if (gameState == GameState::SHOP)      drawShopScreen(charms, shopSel, coins);
+            if (gameState == GameState::MAP) {
+                Vector2 pcM = { player.position.x + player.width  * 0.5f,
+                                player.position.y + player.height * 0.5f };
+                drawMapScreen(AREA_NAMES, AREA_COUNT, areaIndex(map), areaVisited, *map, pcM);
+            }
             if (gameState == GameState::DIALOGUE) {
                 // A simple framed line at the bottom of the screen.
                 int bh = 120;

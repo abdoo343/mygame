@@ -163,6 +163,65 @@ static void drawPauseOverlay() {
              SCREEN_H/2 + 10, 22, GRAY);
 }
 
+// ── Level-up screen (Phase 5: replaces the old cin attribute prompt) ──────────
+static void drawLevelUpScreen(const PlayerEntity& player) {
+    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {10, 5, 25, 185});
+    const char* t = "LEVEL UP!";
+    DrawText(t, SCREEN_W/2 - MeasureText(t, 52)/2, 165, 52, {255, 225, 120, 255});
+
+    if (player.stats) {
+        const char* lv = TextFormat("Now Level %d", player.stats->getLevel());
+        DrawText(lv, SCREEN_W/2 - MeasureText(lv, 24)/2, 240, 24, WHITE);
+    }
+
+    const char* o1 = "[1]  Vitality   +25 Max HP";
+    const char* o2 = "[2]  Strength   +10 Attack";
+    DrawText(o1, SCREEN_W/2 - MeasureText(o1, 28)/2, 330, 28, {200, 255, 200, 255});
+    DrawText(o2, SCREEN_W/2 - MeasureText(o2, 28)/2, 382, 28, {255, 200, 200, 255});
+
+    const char* hint = "Choose an attribute to empower";
+    DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, 450, 18, {170, 170, 190, 255});
+}
+
+// ── Inventory screen (Phase 4: visual bag + equipment, replaces cin menus) ────
+static void drawInventoryScreen(const PlayerEntity& player) {
+    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {10, 8, 20, 205});
+    const char* t = "INVENTORY";
+    DrawText(t, SCREEN_W/2 - MeasureText(t, 40)/2, 48, 40, {235, 225, 255, 255});
+    if (!player.stats) return;
+    Player* s = player.stats;   // pointee is non-const, so non-const item reads are fine
+
+    const int LX = SCREEN_W/2 - 280;   // left column (bag)
+    const int RX = SCREEN_W/2 + 90;    // right column (equipment)
+
+    DrawText(TextFormat("Bag  %d / %d", s->myBag.getCount(), s->myBag.getCapacity()),
+             LX, 110, 20, {200, 200, 220, 255});
+
+    int y = 148;
+    if (s->myBag.getCount() == 0)
+        DrawText("(empty)", LX, y, 20, {150, 150, 160, 255});
+    for (int i = 0; i < s->myBag.getCount(); i++) {
+        Item* it = s->myBag.getItem(i);
+        if (!it) continue;
+        const char* typeName =
+            it->getType() == ITEM_WEAPON     ? "Weapon"   :
+            it->getType() == ITEM_ARMOR      ? "Armor"    :
+            it->getType() == ITEM_TALISMAN   ? "Talisman" :
+            it->getType() == ITEM_CONSUMABLE ? "Potion"   : "Item";
+        DrawText(TextFormat("[%d]  %-18s  %s", i + 1, it->getName().c_str(), typeName),
+                 LX, y, 20, {225, 225, 235, 255});
+        y += 30;
+    }
+
+    DrawText("Equipped bonuses", RX, 110, 20, {200, 220, 255, 255});
+    DrawText(TextFormat("ATK  +%d", s->myGear.getBonusDamage()),  RX, 148, 18, {255, 210, 210, 255});
+    DrawText(TextFormat("DEF  +%d", s->myGear.getBonusDefense()), RX, 174, 18, {210, 225, 255, 255});
+    DrawText(TextFormat("LUCK +%d", s->myGear.getBonusLuck()),    RX, 200, 18, {235, 255, 210, 255});
+
+    const char* hint = "Press 1-9 to use/equip an item   |   I or ESC to close";
+    DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 56, 18, {170, 170, 190, 255});
+}
+
 // ── Enemy stat table (seeds the RPG Enemy behind each EnemyEntity) ────────────
 // Mirrors the terminal RPG's createEnemies() roster. Each map spawn is seeded
 // from this table by index, giving a rough difficulty ramp by spawn order.
@@ -312,14 +371,46 @@ int main() {
                 }
             }
 
-            // Game over when the player's health is gone
+            // Game over when the player's health is gone; otherwise a freshly
+            // earned level interrupts play for an attribute choice.
             if (player.stats && !player.stats->checkAlive())
                 gameState = GameState::GAME_OVER;
+            else if (player.stats && player.stats->hasPendingLevelUp())
+                gameState = GameState::LEVEL_UP;
 
-            if (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PAUSED;
+            if      (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PAUSED;
+            else if (IsKeyPressed(KEY_I))      gameState = GameState::INVENTORY;
         }
         else if (gameState == GameState::PAUSED) {
             if (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PLAYING;
+        }
+        else if (gameState == GameState::INVENTORY) {
+            if (IsKeyPressed(KEY_I) || IsKeyPressed(KEY_ESCAPE)) {
+                gameState = GameState::PLAYING;
+            } else if (player.stats) {
+                // Number keys use a consumable or equip anything else.
+                for (int k = KEY_ONE; k <= KEY_NINE; k++) {
+                    if (!IsKeyPressed(k)) continue;
+                    int sel = k - KEY_ONE;
+                    if (sel < player.stats->myBag.getCount()) {
+                        Item* it = player.stats->myBag.getItem(sel);
+                        if (it) {
+                            if (it->getType() == ITEM_CONSUMABLE) player.stats->useItemFromBag(sel);
+                            else                                  player.stats->equipItemFromBag(sel);
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        else if (gameState == GameState::LEVEL_UP) {
+            if (player.stats) {
+                if      (IsKeyPressed(KEY_ONE)) player.stats->applyLevelUpChoice(LevelUpChoice::VITALITY);
+                else if (IsKeyPressed(KEY_TWO)) player.stats->applyLevelUpChoice(LevelUpChoice::STRENGTH);
+                if (!player.stats->hasPendingLevelUp()) gameState = GameState::PLAYING;
+            } else {
+                gameState = GameState::PLAYING;
+            }
         }
         else if (gameState == GameState::GAME_OVER) {
             if (IsKeyPressed(KEY_ENTER)) {
@@ -373,12 +464,12 @@ int main() {
                 xpFlashTimer -= dt;
             }
 
-            DrawText("Z/J Attack  |  X/K Parry  |  T Theme  |  ESC Pause",
-                     SCREEN_W/2 - MeasureText("Z/J Attack  |  X/K Parry  |  T Theme  |  ESC Pause", 15)/2,
-                     SCREEN_H - 28, 15, {80, 70, 100, 255});
+            const char* hint = "Z/J Attack  |  X/K Parry  |  I Bag  |  T Theme  |  ESC Pause";
+            DrawText(hint, SCREEN_W/2 - MeasureText(hint, 15)/2, SCREEN_H - 28, 15, {80, 70, 100, 255});
 
-            if (gameState == GameState::PAUSED)
-                drawPauseOverlay();
+            if (gameState == GameState::PAUSED)    drawPauseOverlay();
+            if (gameState == GameState::INVENTORY) drawInventoryScreen(player);
+            if (gameState == GameState::LEVEL_UP)  drawLevelUpScreen(player);
 
             if (gameState == GameState::GAME_OVER) {
                 DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 160});

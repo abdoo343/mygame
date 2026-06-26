@@ -5,6 +5,8 @@ enum class GameState {
     MAIN_MENU,
     PLAYING,
     PAUSED,
+    INVENTORY,   // bag/equipment screen (pauses the action)
+    LEVEL_UP,    // pick an attribute after gaining a level
     GAME_OVER
 };
 

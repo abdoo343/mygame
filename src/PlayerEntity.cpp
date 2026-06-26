@@ -44,7 +44,7 @@ bool PlayerEntity::receiveHit(int damage) {
     return false;
 }
 
-void PlayerEntity::handleInput(float dt) {
+void PlayerEntity::handleInput(float dt, const InputMap& in) {
     // While a dash is live it commits: gravity is suspended (in applyPhysics),
     // velocity is forced along the locked direction, and all other input —
     // move, jump, attack, parry — is ignored until the dash expires.
@@ -57,7 +57,7 @@ void PlayerEntity::handleInput(float dt) {
     // Dash: Left-Shift or L. Off cooldown, not already dashing, and — in the air —
     // only ONCE per airtime (airDashUsed), so repeated air-dashes can't glide
     // across pits by zeroing fall speed each time. Locks to the current facing.
-    if ((IsKeyPressed(KEY_LEFT_SHIFT) || IsKeyPressed(KEY_L)) &&
+    if (in.pressed(Action::Dash) &&
         dashCooldownTimer <= 0.0f && (onGround || !airDashUsed)) {
         dashTimer         = dashDuration;
         dashCooldownTimer = dashCooldown;
@@ -74,8 +74,8 @@ void PlayerEntity::handleInput(float dt) {
     // mid-attack (you commit to the direction you started the nail in).
     bool canFlip = !isAttacking();
 
-    bool pressLeft  = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT);
-    bool pressRight = IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT);
+    bool pressLeft  = in.down(Action::Left);
+    bool pressRight = in.down(Action::Right);
 
     // Pick a target speed from the input, then ease the current velocity toward
     // it (momentum) rather than snapping — this is what tones down the twitch.
@@ -120,7 +120,7 @@ void PlayerEntity::handleInput(float dt) {
     }
 
     // Jump buffer
-    if (IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP))
+    if (in.pressed(Action::Jump))
         jumpBufTimer = jumpBuffer;
 
     // Wall jump takes priority over the ground/coyote jump: launching off a wall
@@ -154,22 +154,22 @@ void PlayerEntity::handleInput(float dt) {
     if (wallJumpLockTimer > 0.0f)
         velocity.x = -wallDir * wallJumpForceX;
 
-    bool jumpHeld = IsKeyDown(KEY_SPACE) || IsKeyDown(KEY_W) || IsKeyDown(KEY_UP);
+    bool jumpHeld = in.down(Action::Jump);
     if (!jumpHeld && velocity.y < -400.0f)
         velocity.y *= 0.80f;
 
-    // Attack: Z or J. Airborne + holding Down turns it into a downward pogo swing.
-    if ((IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_J)) &&
+    // Attack. Airborne + holding Down turns it into a downward pogo swing.
+    if (in.pressed(Action::Attack) &&
         attackCooldownTimer <= 0.0f && !isParrying()) {
         attackTimer         = attackDuration;
         attackCooldownTimer = attackCooldown;
         attackHitLanded     = false;
-        downAttacking       = !onGround && (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN));
+        downAttacking       = !onGround && in.down(Action::Down);
         action              = PlayerAction::ATTACKING;
     }
 
-    // Parry: X or K
-    if ((IsKeyPressed(KEY_X) || IsKeyPressed(KEY_K)) &&
+    // Parry
+    if (in.pressed(Action::Parry) &&
         parryCooldownTimer <= 0.0f && !isAttacking()) {
         parryTimer         = parryWindow;
         parryCooldownTimer = parryCooldown;

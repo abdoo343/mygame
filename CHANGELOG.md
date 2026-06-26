@@ -1,5 +1,28 @@
 # Changelog — Ashen Depths
 
+## [V2 #4 — Input abstraction: rebindable keymap + mouse] — 2026-06-26
+Build clean.
+### Added
+- **`InputMap`** (`include/InputMap.h` + `src/InputMap.cpp`): an Action→binding
+  layer. The game asks for *actions* (Jump, Attack, Parry, Dash, Focus, Left,
+  Right, Up, Down, Inventory) instead of raw keys, so every control is editable.
+  Each action has a **primary and a secondary** binding; a binding is one int
+  that holds either a `KEY_*` code or a mouse button (`MOUSE_BASE + button`).
+- **Mouse support out of the box**: default Attack = **J / left-click**, Parry =
+  **K / right-click**. Any action can be bound to a mouse button.
+- **Controls / rebind screen** (`GameState::CONTROLS`, reached from Settings ›
+  Controls): two-column (primary/secondary) editor; Enter on a cell arms capture
+  and the next key/mouse press is bound (ESC cancels); a **Reset to defaults**
+  row. Bindings persist to `settings.cfg` (`bind <action> <primary> <secondary>`).
+### Changed
+- `PlayerEntity::handleInput(dt)` → `handleInput(dt, const InputMap&)`; all raw
+  `IsKey*` reads in the player and the main loop (movement, jump, attack, parry,
+  dash, pogo-down modifier, door-enter, focus, bag) now route through `InputMap`.
+- Default **Jump is now Space** (was Space/W/Up). W/Up are the **Up** action
+  (door-enter / menus); arrows still mirror WASD for movement. All rebindable.
+
+---
+
 ## [Fix — Fullscreen on Wayland/Linux + virtual-resolution scaling] — 2026-06-26
 Build clean.
 ### Fixed

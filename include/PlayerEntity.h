@@ -1,5 +1,6 @@
 #pragma once
 #include "raylib.h"
+#include "InputMap.h"   // Action-based controls (rebindable, raylib-only — safe here)
 
 struct Tilemap;  // forward declaration — full include lives in PlayerEntity.cpp
 class  Player;   // RPG stats layer — included only in the .cpp / main, to keep
@@ -131,7 +132,7 @@ struct PlayerEntity {
     Rectangle getRect() const;
     Rectangle getAttackHitbox() const;
     bool receiveHit(int damage);   // routes damage through Player::takeDamage (armor); parry deflects
-    void handleInput(float dt);    // dt drives the horizontal-momentum easing
+    void handleInput(float dt, const InputMap& in);  // dt: momentum easing; in: rebindable controls
     void applyPhysics(float dt);
     void collideWithMap(float dt, const Tilemap& map);  // axis-separated tile collision
     void draw() const;

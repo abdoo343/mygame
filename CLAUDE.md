@@ -31,12 +31,12 @@
 - **حساسية/قفزة أهدأ** (قفز أضعف + momentum بدل حركة فورية).
 
 ### قائمة الفيتشرز (V2)
-- [ ] **Re-tune أساسي:** قفز أضعف + sensitivity أهدأ · شيل leveling/XP/شاشة LEVEL_UP · شيل الجرعات (الشفاء SOUL فقط).
-- [ ] **Input abstraction:** نظام Action→binding (كيبورد+ماوس)، شاشة rebind، محفوظ بالإعدادات.
+- [x] **Re-tune أساسي:** قفز أضعف (-1200→-1050) + momentum easing · شِيل leveling/XP/شاشة LEVEL_UP · شِيل الجرعات (الشفاء SOUL فقط). ✓
+- [x] **Input abstraction:** نظام Action→binding (كيبورد+ماوس) عبر `InputMap` (primary+secondary)، شاشة CONTROLS لإعادة التعيين، محفوظ بـ settings.cfg. الضربة/الباري على الماوس افتراضياً، الجمب صار Space. ✓
 - [ ] **Ability gating:** flags للقدرات (dash/jump/wall-jump…)، تنفتح بالقصة.
 - [ ] **Sekiro parry:** deflect + posture للأعداء، stagger عند كسر الـ posture.
 - [ ] **أعداء V2:** دروع (armor/shield تنكسر) · طيّارة · قفّازة تطاردك (HK-style) · كومبوهات + حركات خاصة.
-- [ ] **عملة + اقتصاد:** drops حسب القوة · محفظة بالـ HUD.
+- [x] **عملة + اقتصاد:** drops حسب القوة (`3+maxHP/10`، بوس 100) · محفظة "Ash" بالـ HUD · محفوظة بالـ save. ✓
 - [ ] **چارمات:** data-driven + notches + شاشة تجهيز.
 - [x] **Boko = pogo bounce:** ضربة نزول (هوا + Down) ترتد فوك من تصير فوك عدو/بوس/أشواك (Hollow-Knight) + تجدّد air-dash.
 - [ ] **غرفة آمنة (Hub):** بدون أعداء · NPCs · متاجر.

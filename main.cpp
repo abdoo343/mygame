@@ -264,8 +264,8 @@ static void drawSettingsScreen(const AudioManager& audio, bool fullscreen, int s
         DrawText(TextFormat("%d%%", (int)(v * 100 + 0.5f)), bx + w + 12, by, 18, {200, 200, 220, 255});
     };
 
-    const char* labels[] = { "SFX Volume", "Music Volume", "Mute", "Fullscreen", "Back" };
-    for (int i = 0; i < 5; i++) {
+    const char* labels[] = { "SFX Volume", "Music Volume", "Mute", "Fullscreen", "Controls", "Back" };
+    for (int i = 0; i < 6; i++) {
         bool on = (i == sel);
         Color col = on ? (Color){255, 230, 140, 255} : (Color){190, 185, 205, 255};
         if (on) DrawText(">", rowX - 28, y, 26, col);
@@ -275,11 +275,65 @@ static void drawSettingsScreen(const AudioManager& audio, bool fullscreen, int s
         else if (i == 1) bar(valX, y + 4, audio.musicVolume);
         else if (i == 2) DrawText(audio.muted   ? "ON" : "OFF", valX, y, 26, col);
         else if (i == 3) DrawText(fullscreen     ? "ON" : "OFF", valX, y, 26, col);
+        else if (i == 4) DrawText("Enter >",      valX, y, 22, col);   // opens rebind screen
         y += rowH;
     }
 
     const char* hint = "Up/Down select   |   Left/Right adjust   |   Enter on Back, or ESC to close";
     DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 60, 18, {165, 160, 185, 255});
+}
+
+// ── Controls / rebind screen ─────────────────────────────────────────────────
+// Lists every gameplay Action with its primary and secondary binding in two
+// columns. The cursor is a (row, column) pair; pressing Enter on a cell arms
+// `awaitingBind`, after which the next key or mouse button captured by
+// InputMap::pollAnyInput() is written into that cell. A reset row restores the
+// defaults. All editing happens against the live `controls`; the caller saves
+// it to settings.cfg when the screen closes.
+static void drawControlsScreen(const InputMap& controls, int sel, int col, bool awaiting) {
+    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {8, 6, 18, 230});
+    const char* t = "CONTROLS";
+    DrawText(t, SCREEN_W/2 - MeasureText(t, 40)/2, 40, 40, {220, 210, 255, 255});
+
+    const int nameX = SCREEN_W/2 - 320;
+    const int priX  = SCREEN_W/2 + 30;
+    const int secX  = SCREEN_W/2 + 200;
+    int y = 110;
+    const int rowH = 42;
+
+    DrawText("Primary",   priX, y - 34, 18, {150, 145, 170, 255});
+    DrawText("Secondary", secX, y - 34, 18, {150, 145, 170, 255});
+
+    const int N = (int)Action::COUNT;
+    for (int i = 0; i < N; i++) {
+        bool rowSel = (i == sel);
+        Color base = rowSel ? (Color){255, 230, 140, 255} : (Color){190, 185, 205, 255};
+        DrawText(InputMap::actionName((Action)i), nameX, y, 22, base);
+
+        // Each binding cell; the selected cell highlights, and shows "<press>"
+        // while waiting for capture.
+        auto cell = [&](int cx, int code, int thisCol){
+            bool cellSel = rowSel && (col == thisCol);
+            const char* txt = (cellSel && awaiting) ? "<press>" : InputMap::codeName(code);
+            Color cc = cellSel ? (Color){20, 16, 30, 255} : (Color){210, 205, 225, 255};
+            if (cellSel) DrawRectangle(cx - 8, y - 4, 150, 30, base);
+            DrawText(txt, cx, y, 22, cc);
+        };
+        cell(priX, controls.primary[i],   0);
+        cell(secX, controls.secondary[i], 1);
+        y += rowH;
+    }
+
+    // Reset-to-defaults row (index N), then the hint.
+    bool resetSel = (sel == N);
+    Color rcol = resetSel ? (Color){255, 230, 140, 255} : (Color){170, 165, 190, 255};
+    if (resetSel) DrawText(">", nameX - 26, y, 22, rcol);
+    DrawText("Reset to defaults", nameX, y, 22, rcol);
+
+    const char* hint = awaiting
+        ? "Press any key or mouse button…   (ESC cancels)"
+        : "Up/Down row  |  Left/Right column  |  Enter rebind  |  ESC back";
+    DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 44, 18, {165, 160, 185, 255});
 }
 
 // ── Enemy stat table (seeds the RPG Enemy behind each EnemyEntity) ────────────
@@ -340,15 +394,32 @@ int main() {
     GameState settingsReturn = GameState::MAIN_MENU; // where to go when it closes
     bool      fullscreen     = false;
 
+    // Rebindable controls. Defaults are set in the constructor; loadSettings may
+    // overwrite individual bindings from disk.
+    InputMap  controls;
+    int       controlsSel    = 0;       // selected action row on the CONTROLS screen
+    int       controlsCol    = 0;       // 0 = primary binding, 1 = secondary binding
+    bool      awaitingBind   = false;   // true while capturing the next key/button
+
     auto loadSettings = [&]() {
         std::ifstream f("settings.cfg");
         if (!f.is_open()) return;
-        std::string k; float v;
-        while (f >> k >> v) {
-            if      (k == "sfx")        audio.sfxVolume   = v;
-            else if (k == "music")      audio.musicVolume = v;
-            else if (k == "mute")       audio.muted       = (v != 0.0f);
-            else if (k == "fullscreen") fullscreen        = (v != 0.0f);
+        std::string k;
+        while (f >> k) {
+            if (k == "bind") {                       // bind <action> <primary> <secondary>
+                int idx, p, s;
+                if (f >> idx >> p >> s && idx >= 0 && idx < (int)Action::COUNT) {
+                    controls.primary[idx]   = p;
+                    controls.secondary[idx] = s;
+                }
+            } else {                                 // every other key is "<name> <float>"
+                float v;
+                if (!(f >> v)) break;
+                if      (k == "sfx")        audio.sfxVolume   = v;
+                else if (k == "music")      audio.musicVolume = v;
+                else if (k == "mute")       audio.muted       = (v != 0.0f);
+                else if (k == "fullscreen") fullscreen        = (v != 0.0f);
+            }
         }
     };
     auto saveSettings = [&]() {
@@ -358,6 +429,9 @@ int main() {
           << "music "      << audio.musicVolume << "\n"
           << "mute "       << (audio.muted ? 1 : 0)  << "\n"
           << "fullscreen " << (fullscreen   ? 1 : 0) << "\n";
+        for (int i = 0; i < (int)Action::COUNT; i++)
+            f << "bind " << i << " " << controls.primary[i]
+              << " "     << controls.secondary[i] << "\n";
     };
 
     loadSettings();
@@ -648,7 +722,7 @@ int main() {
             // and the shake/flash decays in the DRAW section keep running.
             hitStopTimer -= dt;
           } else {
-            player.handleInput(dt);
+            player.handleInput(dt, controls);
             player.applyPhysics(dt);
             player.collideWithMap(dt, *map);
 
@@ -707,7 +781,7 @@ int main() {
             // (and its matching theme) at that level's player spawn. Spawning at the
             // 'P' marker (never on a door) means there's no immediate bounce-back.
             atDoor = map->overlapsDoor(player.getRect());
-            if (atDoor && (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W))) {
+            if (atDoor && controls.pressed(Action::Up)) {
                 audio.play(Sfx::DOOR);
                 int idx    = (areaIndex(map) + 1) % 3;   // advance one area, wrapping
                 map        = areas[idx];
@@ -885,13 +959,12 @@ int main() {
             // The channel cancels on movement, leaving the ground, attacking,
             // dashing, parrying, or taking a hit this frame — a real commitment.
             {
-                bool moving = IsKeyDown(KEY_A) || IsKeyDown(KEY_D) ||
-                              IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_RIGHT);
+                bool moving = controls.down(Action::Left) || controls.down(Action::Right);
                 bool notFull = player.stats &&
                                player.stats->getCurrentHealth() < player.stats->getMaxHealth();
                 bool hpDropped = player.stats &&
                                  player.stats->getCurrentHealth() < hpAtFrameStart;
-                bool canFocus = IsKeyDown(KEY_F) && player.onGround && !moving &&
+                bool canFocus = controls.down(Action::Focus) && player.onGround && !moving &&
                                 !player.isDashing() && !player.isAttacking() &&
                                 !player.isParrying() && soul >= FOCUS_COST &&
                                 notFull && !hpDropped;
@@ -944,8 +1017,8 @@ int main() {
             if (player.stats && !player.stats->checkAlive())
                 gameState = GameState::GAME_OVER;
 
-            if      (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PAUSED;
-            else if (IsKeyPressed(KEY_I))      gameState = GameState::INVENTORY;
+            if      (IsKeyPressed(KEY_ESCAPE))        gameState = GameState::PAUSED;
+            else if (controls.pressed(Action::Inventory)) gameState = GameState::INVENTORY;
           }   // end live (non-frozen) PLAYING update
         }
         else if (gameState == GameState::PAUSED) {
@@ -958,7 +1031,7 @@ int main() {
             }
         }
         else if (gameState == GameState::INVENTORY) {
-            if (IsKeyPressed(KEY_I) || IsKeyPressed(KEY_ESCAPE)) {
+            if (controls.pressed(Action::Inventory) || IsKeyPressed(KEY_ESCAPE)) {
                 gameState = GameState::PLAYING;
             } else if (player.stats) {
                 // Number keys use a consumable or equip anything else.
@@ -1006,8 +1079,8 @@ int main() {
             }
         }
         else if (gameState == GameState::SETTINGS) {
-            if (IsKeyPressed(KEY_UP))   { settingsSel = (settingsSel + 4) % 5; audio.play(Sfx::UI_MOVE); }
-            if (IsKeyPressed(KEY_DOWN)) { settingsSel = (settingsSel + 1) % 5; audio.play(Sfx::UI_MOVE); }
+            if (IsKeyPressed(KEY_UP))   { settingsSel = (settingsSel + 5) % 6; audio.play(Sfx::UI_MOVE); }
+            if (IsKeyPressed(KEY_DOWN)) { settingsSel = (settingsSel + 1) % 6; audio.play(Sfx::UI_MOVE); }
 
             bool left  = IsKeyPressed(KEY_LEFT);
             bool right = IsKeyPressed(KEY_RIGHT);
@@ -1023,10 +1096,52 @@ int main() {
                 if (left || right) { audio.muted = !audio.muted; audio.applyMusicVolume(); audio.play(Sfx::UI_MOVE); }
             } else if (settingsSel == 3) {          // Fullscreen toggle
                 if (left || right) { fullscreen = !fullscreen; setFullscreen(fullscreen); audio.play(Sfx::UI_CONFIRM); }
-            } else if (settingsSel == 4) {          // Back
+            } else if (settingsSel == 4) {          // Controls » open the rebind screen
+                if (IsKeyPressed(KEY_ENTER)) {
+                    controlsSel = 0; controlsCol = 0; awaitingBind = false;
+                    gameState = GameState::CONTROLS;
+                    audio.play(Sfx::UI_CONFIRM);
+                }
+            } else if (settingsSel == 5) {          // Back
                 if (IsKeyPressed(KEY_ENTER)) { saveSettings(); audio.play(Sfx::UI_CONFIRM); gameState = settingsReturn; }
             }
             if (IsKeyPressed(KEY_ESCAPE)) { saveSettings(); gameState = settingsReturn; }
+        }
+        else if (gameState == GameState::CONTROLS) {
+            const int N = (int)Action::COUNT;       // action rows; row N == "Reset to defaults"
+            if (awaitingBind) {
+                // Capturing a new binding: ESC cancels, anything else is written
+                // into the selected cell. pollAnyInput() already filters ESC out.
+                if (IsKeyPressed(KEY_ESCAPE)) { awaitingBind = false; audio.play(Sfx::UI_MOVE); }
+                else {
+                    int code = InputMap::pollAnyInput();
+                    if (code != InputMap::NONE) {
+                        if (controlsCol == 0) controls.primary[controlsSel]   = code;
+                        else                  controls.secondary[controlsSel] = code;
+                        awaitingBind = false;
+                        audio.play(Sfx::UI_CONFIRM);
+                    }
+                }
+            } else {
+                if (IsKeyPressed(KEY_UP))   { controlsSel = (controlsSel + N) % (N + 1); audio.play(Sfx::UI_MOVE); }
+                if (IsKeyPressed(KEY_DOWN)) { controlsSel = (controlsSel + 1) % (N + 1); audio.play(Sfx::UI_MOVE); }
+                if (IsKeyPressed(KEY_LEFT))  controlsCol = 0;
+                if (IsKeyPressed(KEY_RIGHT)) controlsCol = 1;
+                if (IsKeyPressed(KEY_ENTER)) {
+                    if (controlsSel == N) {                 // Reset to defaults
+                        controls.resetDefaults();
+                        audio.play(Sfx::UI_CONFIRM);
+                    } else {                                // arm capture for this cell
+                        awaitingBind = true;
+                        audio.play(Sfx::UI_MOVE);
+                    }
+                }
+                if (IsKeyPressed(KEY_ESCAPE)) {             // back to settings (and persist)
+                    saveSettings();
+                    gameState = GameState::SETTINGS;
+                    audio.play(Sfx::UI_CONFIRM);
+                }
+            }
         }
 
         // ── DRAW ──────────────────────────────────────────────────────────────
@@ -1037,11 +1152,15 @@ int main() {
         if (gameState == GameState::MAIN_MENU) {
             updateDrawMainMenu(gameState, running, gameTime, hasSave);
         }
-        else if (gameState == GameState::SETTINGS && settingsReturn == GameState::MAIN_MENU) {
-            // Settings opened from the menu: atmospheric backdrop, then the panel.
+        else if ((gameState == GameState::SETTINGS || gameState == GameState::CONTROLS)
+                 && settingsReturn == GameState::MAIN_MENU) {
+            // Settings/controls opened from the menu: atmospheric backdrop + panel.
             drawSky({8, 4, 18, 255}, {20, 8, 35, 255});
             drawCorruptionParticles(gameTime);
-            drawSettingsScreen(audio, fullscreen, settingsSel);
+            if (gameState == GameState::CONTROLS)
+                drawControlsScreen(controls, controlsSel, controlsCol, awaitingBind);
+            else
+                drawSettingsScreen(audio, fullscreen, settingsSel);
         }
         else {
             // Sky background (drawn outside camera so it fills screen)
@@ -1208,12 +1327,13 @@ int main() {
                 DrawText(dtxt, SCREEN_W/2 - w/2, SCREEN_H/2 + 94, 22, {220, 195, 255, 255});
             }
 
-            const char* hint = "Z/J Attack (+Down = Pogo)  |  X/K Parry  |  Shift Dash  |  F Focus (heal)  |  I Bag  |  T Theme  |  ESC Pause";
+            const char* hint = "Space Jump  |  J/LMB Attack (+Down = Pogo)  |  K/RMB Parry  |  Shift Dash  |  F Focus  |  I Bag  |  T Theme  |  ESC Pause";
             DrawText(hint, SCREEN_W/2 - MeasureText(hint, 15)/2, SCREEN_H - 28, 15, {80, 70, 100, 255});
 
             if (gameState == GameState::PAUSED)    drawPauseOverlay();
             if (gameState == GameState::INVENTORY) drawInventoryScreen(player);
             if (gameState == GameState::SETTINGS)  drawSettingsScreen(audio, fullscreen, settingsSel);
+            if (gameState == GameState::CONTROLS)  drawControlsScreen(controls, controlsSel, controlsCol, awaitingBind);
 
             if (gameState == GameState::GAME_OVER) {
                 DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 160});

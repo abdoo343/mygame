@@ -810,9 +810,18 @@ int main() {
         for (Pickup& p : pickups) delete p.item;   // free any uncollected drops
         pickups.clear();
 
+        // Seed kinds by AREA so the whole roster is actually seen across the run
+        // (each level only has a few spawns). Surface (1) draws the gentle types
+        // 0-2 (no shields); Misty Hollow (2) draws 3-5, which introduces the
+        // ARMORED and FLYER kinds — by design, this is exactly where the Dash
+        // unlocks, giving the player the tool to deal with them; Corrupted (3)
+        // draws the toughest 6-8. A deflect (available from the start) or a
+        // back-dash break an armored guard, so none of this is a damage wall.
         enemies.clear();
+        int areaI      = areaIndex(m);
+        int seedOffset = (areaI <= 1) ? 0 : (areaI - 1) * 3;   // Surface(1)->0, Hollow(2)->3, Corrupted(3)->6
         for (size_t i = 0; i < m->enemySpawns.size(); i++) {
-            const EnemySeed& s = ENEMY_TYPES[i % ENEMY_TYPE_COUNT];
+            const EnemySeed& s = ENEMY_TYPES[(i + seedOffset) % ENEMY_TYPE_COUNT];
             enemies.emplace_back();
             EnemyEntity& e = enemies.back();
             e.position = { m->enemySpawns[i].x,

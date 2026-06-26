@@ -1,5 +1,26 @@
 # Changelog — Ashen Depths
 
+## [Audit — ESC fix + enemy-variety distribution] — 2026-06-27
+Build clean.
+### Fixed
+- **ESC no longer quits the game.** raylib's default exit key was closing the
+  window on ESC; `SetExitKey(KEY_NULL)` hands ESC back to our own logic (pause /
+  close menus; Quit from the main menu still exits).
+### Changed
+- **Enemy kinds now actually appear** across the run. Each level only has a few
+  spawns, so the old `i % roster` always produced the first three types and the
+  FLYER/ARMORED kinds were never seen. Spawns are now seeded with a **per-area
+  offset**: Surface draws the gentle types 0-2 (no shields, before Dash unlocks),
+  Misty Hollow draws 3-5 (introducing ARMORED + FLYER, exactly where Dash is
+  granted), Corrupted draws 6-8. A deflect (from the start) or a back-dash breaks
+  an armored guard, so this is never a damage wall.
+### Audit notes (no code change needed)
+- No terrain soft-locks: every level's floor is a continuous solid row to the
+  portal, and the spike clusters are clearable with the base jump, so the
+  story-gated Dash/Wall-Jump/Pogo are never *required* to traverse an area.
+
+---
+
 ## [V2 #13 — Detailed V2 documentation] — 2026-06-26
 Build clean (docs only).
 ### Added

@@ -29,9 +29,15 @@ struct PlayerEntity {
     float width      = 32.0f;
     float height     = 48.0f;
 
-    float moveSpeed  = 320.0f;
-    float jumpForce  = -1200.0f;
+    float moveSpeed  = 285.0f;     // calmer top speed (was 320)
+    float jumpForce  = -1050.0f;   // weaker jump (was -1200) — less floaty/over-powered
     float gravity    = 2400.0f;
+
+    // Momentum: horizontal velocity eases toward the input target instead of
+    // snapping, so movement reads less twitchy. Air control is looser than
+    // ground so mid-air adjustments still feel responsive. Higher = snappier.
+    float groundAccel = 18.0f;
+    float airAccel    = 11.0f;
 
     // --- State ---
     bool onGround    = false;
@@ -115,7 +121,7 @@ struct PlayerEntity {
     Rectangle getRect() const;
     Rectangle getAttackHitbox() const;
     bool receiveHit(int damage);   // routes damage through Player::takeDamage (armor); parry deflects
-    void handleInput();
+    void handleInput(float dt);    // dt drives the horizontal-momentum easing
     void applyPhysics(float dt);
     void collideWithMap(float dt, const Tilemap& map);  // axis-separated tile collision
     void draw() const;

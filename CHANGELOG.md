@@ -1,5 +1,22 @@
 # Changelog — Ashen Depths
 
+## [V2 #1 — Core re-tune: no leveling, soul-only heal, calmer movement] — 2026-06-26
+First step of the Hollow Knight / Sekiro pivot (see CLAUDE.md "الرؤية V2").
+Build clean.
+### Changed
+- **Weaker jump** (`jumpForce` -1200 → -1050) and a **calmer top speed**
+  (`moveSpeed` 320 → 285); horizontal movement now **eases toward its target**
+  (ground/air `accel`) instead of snapping, so it reads far less twitchy.
+- `PlayerEntity::handleInput` now takes `dt` to drive that momentum easing.
+### Removed
+- **Leveling / XP** entirely (no more `LEVEL_UP` screen, XP-on-kill, or HUD
+  Lv/XP) so the player can't out-scale the game; progression will come from
+  charms + story-gated abilities.
+- **Healing potions** — starting potions and the potion loot drop are gone;
+  **SOUL/Focus is now the only heal.**
+
+---
+
 ## [Misty Hollow — the Transition zone goes live] — 2026-06-26
 The previously-unused `TRANSITION` theme is now a real, playable middle area.
 Build clean.

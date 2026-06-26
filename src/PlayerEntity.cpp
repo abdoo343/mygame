@@ -30,7 +30,7 @@ bool PlayerEntity::receiveHit(int damage) {
     return false;
 }
 
-void PlayerEntity::handleInput() {
+void PlayerEntity::handleInput(float dt) {
     // While a dash is live it commits: gravity is suspended (in applyPhysics),
     // velocity is forced along the locked direction, and all other input —
     // move, jump, attack, parry — is ignored until the dash expires.
@@ -39,8 +39,6 @@ void PlayerEntity::handleInput() {
         velocity.y = 0.0f;
         return;
     }
-
-    velocity.x = 0.0f;
 
     // Dash: Left-Shift or L. Off cooldown, not already dashing, and — in the air —
     // only ONCE per airtime (airDashUsed), so repeated air-dashes can't glide
@@ -65,18 +63,23 @@ void PlayerEntity::handleInput() {
     bool pressLeft  = IsKeyDown(KEY_A) || IsKeyDown(KEY_LEFT);
     bool pressRight = IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT);
 
-    if (pressLeft) {
-        velocity.x  = -moveSpeed;
+    // Pick a target speed from the input, then ease the current velocity toward
+    // it (momentum) rather than snapping — this is what tones down the twitch.
+    float targetVX = 0.0f;
+    if (pressLeft && !pressRight) {
+        targetVX = -moveSpeed;
         if (canFlip) facingRight = false;
-        if (onGround && !isAttacking() && !isParrying())
-            action = PlayerAction::RUNNING;
-    }
-    if (pressRight) {
-        velocity.x  = moveSpeed;
+    } else if (pressRight && !pressLeft) {
+        targetVX = moveSpeed;
         if (canFlip) facingRight = true;
-        if (onGround && !isAttacking() && !isParrying())
-            action = PlayerAction::RUNNING;
     }
+    float ease = (onGround ? groundAccel : airAccel) * dt;
+    if (ease > 1.0f) ease = 1.0f;
+    velocity.x += (targetVX - velocity.x) * ease;
+    if (targetVX == 0.0f && fabsf(velocity.x) < 6.0f) velocity.x = 0.0f;  // snap idle exact
+
+    if (velocity.x != 0.0f && onGround && !isAttacking() && !isParrying())
+        action = PlayerAction::RUNNING;
     if (velocity.x == 0.0f && onGround && !isAttacking() && !isParrying())
         action = PlayerAction::IDLE;
 

@@ -131,14 +131,6 @@ static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
     DrawCircle(pipX, 32, 8, dashReady ? (Color){120, 200, 255, 255} : (Color){45, 60, 80, 255});
     DrawCircleLines(pipX, 32, 8, {200, 220, 255, 200});
 
-    if (player.stats) {
-        DrawText(TextFormat("Lv %d   XP %d/%d",
-                            player.stats->getLevel(),
-                            player.stats->getExperience(),
-                            player.stats->getExperienceToNextLevel()),
-                 20, 74, 15, {200, 200, 230, 255});
-    }
-
     // Theme label (debug / atmospheric)
     const char* label =
         (theme == WorldTheme::SURFACE)    ? "~ Surface ~"    :
@@ -199,26 +191,6 @@ static void drawPauseOverlay() {
     DrawText("Press S for Settings",
              SCREEN_W/2 - MeasureText("Press S for Settings", 20)/2,
              SCREEN_H/2 + 44, 20, {150, 140, 170, 255});
-}
-
-// ── Level-up screen (Phase 5: replaces the old cin attribute prompt) ──────────
-static void drawLevelUpScreen(const PlayerEntity& player) {
-    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {10, 5, 25, 185});
-    const char* t = "LEVEL UP!";
-    DrawText(t, SCREEN_W/2 - MeasureText(t, 52)/2, 165, 52, {255, 225, 120, 255});
-
-    if (player.stats) {
-        const char* lv = TextFormat("Now Level %d", player.stats->getLevel());
-        DrawText(lv, SCREEN_W/2 - MeasureText(lv, 24)/2, 240, 24, WHITE);
-    }
-
-    const char* o1 = "[1]  Vitality   +25 Max HP";
-    const char* o2 = "[2]  Strength   +10 Attack";
-    DrawText(o1, SCREEN_W/2 - MeasureText(o1, 28)/2, 330, 28, {200, 255, 200, 255});
-    DrawText(o2, SCREEN_W/2 - MeasureText(o2, 28)/2, 382, 28, {255, 200, 200, 255});
-
-    const char* hint = "Choose an attribute to empower";
-    DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, 450, 18, {170, 170, 190, 255});
 }
 
 // ── Inventory screen (Phase 4: visual bag + equipment, replaces cin menus) ────
@@ -374,8 +346,6 @@ int main() {
     std::vector<Pickup>      pickups;
     BossEntity   boss;                   // The First Corruption — active only on a 'B' map
     float parryFlashTimer = 0.0f;
-    float xpFlashTimer    = 0.0f;   // brief "+N XP" popup on a kill
-    int   xpFlashAmt      = 0;
     float checkpointFlashTimer = 0.0f;   // brief "Checkpoint reached" flash
     float bossVictoryFlashTimer = 0.0f;  // "THE CORRUPTION RECEDES" banner on the kill
 
@@ -430,7 +400,7 @@ int main() {
                                                 0.0f, 0.0f, 0.0f, 0.0f,
                                                 /*hp*/100, /*atk*/25,
                                                 /*invCapacity*/8, /*luck*/0,
-                                                /*startPotions*/3);
+                                                /*startPotions*/0);   // V2: no potions — soul-only heal
     player.stats = playerStats.get();
 
     // Load levels (fall back to a flat default if a file is missing)
@@ -645,7 +615,7 @@ int main() {
             // and the shake/flash decays in the DRAW section keep running.
             hitStopTimer -= dt;
           } else {
-            player.handleInput();
+            player.handleInput(dt);
             player.applyPhysics(dt);
             player.collideWithMap(dt, *map);
 
@@ -824,28 +794,11 @@ int main() {
                         audio.play(e.alive() ? Sfx::ENEMY_HIT : Sfx::ENEMY_DIE);
                         if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
 
-                        // Kill -> award XP, then roll for a loot drop
-                        if (!e.alive() && player.stats) {
-                            int gained = e.getXP();
-                            player.stats->gainExperience(gained);
-                            xpFlashTimer = 1.2f;
-                            xpFlashAmt   = gained;
+                        // Kill: a punchy jolt. No XP/leveling in V2 — progression
+                        // is charms + story-gated abilities; a currency drop is
+                        // wired in a later feature. Potions are gone (soul-only heal).
+                        if (!e.alive()) {
                             addShake(5.0f, 0.16f);                    // enemy died — punchy kill jolt
-
-                            // Drop table mirrors the old CombatManager lootHandler.
-                            if (rand() % 100 < 30 + player.stats->getTotalLuck()) {
-                                Item* drop = nullptr;
-                                switch (rand() % 3) {
-                                    case 0:  drop = new Consumable(201, "Health Potion", "Restores 50 HP", 50); break;
-                                    case 1:  drop = new Weapon(202, "Iron Sword", "A sturdy blade", 15);        break;
-                                    default: drop = new Armor(203, "Leather Armor", "Light protection", 10);    break;
-                                }
-                                Rectangle er = e.rect();
-                                Pickup p;
-                                p.position = { er.x + er.width * 0.5f, er.y + er.height * 0.5f };
-                                p.item     = drop;
-                                pickups.push_back(p);
-                            }
                         }
                         break;   // one enemy per swing
                     }
@@ -868,9 +821,8 @@ int main() {
                 audio.play(Sfx::BOSS_HIT);
                 if (soul < SOUL_MAX) soul = (soul + SOUL_PER_HIT > SOUL_MAX) ? SOUL_MAX : soul + SOUL_PER_HIT;
 
-                // Boss defeated: a big XP reward, a strong jolt, and a victory flash.
+                // Boss defeated: a strong jolt and a victory flash (no XP in V2).
                 if (wasAlive && !boss.alive() && player.stats) {
-                    player.stats->gainExperience(150);
                     bossVictoryFlashTimer = 3.0f;
                     addShake(16.0f, 0.55f);
                     hitStopTimer = fmaxf(hitStopTimer, 0.12f);
@@ -937,14 +889,9 @@ int main() {
                 }
             }
 
-            // Game over when the player's health is gone; otherwise a freshly
-            // earned level interrupts play for an attribute choice.
+            // Game over when the player's health is gone. (No leveling in V2.)
             if (player.stats && !player.stats->checkAlive())
                 gameState = GameState::GAME_OVER;
-            else if (player.stats && player.stats->hasPendingLevelUp()) {
-                gameState = GameState::LEVEL_UP;
-                audio.play(Sfx::LEVELUP);
-            }
 
             if      (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PAUSED;
             else if (IsKeyPressed(KEY_I))      gameState = GameState::INVENTORY;
@@ -976,15 +923,6 @@ int main() {
                     }
                     break;
                 }
-            }
-        }
-        else if (gameState == GameState::LEVEL_UP) {
-            if (player.stats) {
-                if      (IsKeyPressed(KEY_ONE)) player.stats->applyLevelUpChoice(LevelUpChoice::VITALITY);
-                else if (IsKeyPressed(KEY_TWO)) player.stats->applyLevelUpChoice(LevelUpChoice::STRENGTH);
-                if (!player.stats->hasPendingLevelUp()) gameState = GameState::PLAYING;
-            } else {
-                gameState = GameState::PLAYING;
             }
         }
         else if (gameState == GameState::GAME_OVER) {
@@ -1194,14 +1132,6 @@ int main() {
                 checkpointFlashTimer -= dt;
             }
 
-            // XP gain popup (near the stats readout, top-left)
-            if (xpFlashTimer > 0.0f) {
-                float a = xpFlashTimer / 1.2f;
-                DrawText(TextFormat("+%d XP", xpFlashAmt), 20, 96, 18,
-                         {255, 230, 120, (unsigned char)(255.0f * a)});
-                xpFlashTimer -= dt;
-            }
-
             // Door entry prompt: shown while standing on a door during live play.
             if (atDoor && gameState == GameState::PLAYING) {
                 const char* dtxt = "Press  UP / W  to enter";
@@ -1215,7 +1145,6 @@ int main() {
 
             if (gameState == GameState::PAUSED)    drawPauseOverlay();
             if (gameState == GameState::INVENTORY) drawInventoryScreen(player);
-            if (gameState == GameState::LEVEL_UP)  drawLevelUpScreen(player);
             if (gameState == GameState::SETTINGS)  drawSettingsScreen(audio, fullscreen, settingsSel);
 
             if (gameState == GameState::GAME_OVER) {

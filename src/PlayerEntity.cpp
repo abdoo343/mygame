@@ -16,6 +16,7 @@ Rectangle PlayerEntity::getAttackHitbox() const {
 // through the RPG stats so armor mitigation and death are handled in one place.
 bool PlayerEntity::receiveHit(int damage) {
     if (isParrying()) return true;                   // parry deflects the blow entirely
+    if (isDashing())  return false;                  // dash i-frames: evade, no damage, no flash
     if (stats) {
         // Equipped armor mitigates on top of the base armor that takeDamage
         // already applies. Clamp so a hit can never heal a heavily-armored player.
@@ -28,7 +29,29 @@ bool PlayerEntity::receiveHit(int damage) {
 }
 
 void PlayerEntity::handleInput() {
+    // While a dash is live it commits: gravity is suspended (in applyPhysics),
+    // velocity is forced along the locked direction, and all other input —
+    // move, jump, attack, parry — is ignored until the dash expires.
+    if (isDashing()) {
+        velocity.x = dashDir * dashSpeed;
+        velocity.y = 0.0f;
+        return;
+    }
+
     velocity.x = 0.0f;
+
+    // Dash: Left-Shift or L. Usable from ground or air, off cooldown, not
+    // already dashing. Locks the burst to the current facing direction.
+    if ((IsKeyPressed(KEY_LEFT_SHIFT) || IsKeyPressed(KEY_L)) &&
+        dashCooldownTimer <= 0.0f) {
+        dashTimer         = dashDuration;
+        dashCooldownTimer = dashCooldown;
+        dashDir           = facingRight ? 1.0f : -1.0f;
+        velocity.x        = dashDir * dashSpeed;
+        velocity.y        = 0.0f;
+        action            = PlayerAction::DASHING;
+        return;   // dash overrides every other action this frame
+    }
 
     // Facing is locked while a swing is live so the hitbox can't whip around
     // mid-attack (you commit to the direction you started the nail in).
@@ -97,8 +120,10 @@ void PlayerEntity::applyPhysics(float dt) {
     if (parryTimer          > 0.0f) parryTimer          -= dt;
     if (parryCooldownTimer  > 0.0f) parryCooldownTimer  -= dt;
     if (hitFlashTimer       > 0.0f) hitFlashTimer       -= dt;
+    if (dashTimer           > 0.0f) dashTimer           -= dt;
+    if (dashCooldownTimer   > 0.0f) dashCooldownTimer   -= dt;
 
-    // Restore action when attack/parry windows expire
+    // Restore action when attack/parry/dash windows expire
     auto restoreAction = [this]() -> PlayerAction {
         return onGround
             ? (velocity.x != 0.0f ? PlayerAction::RUNNING : PlayerAction::IDLE)
@@ -106,8 +131,10 @@ void PlayerEntity::applyPhysics(float dt) {
     };
     if (attackTimer <= 0.0f && action == PlayerAction::ATTACKING) action = restoreAction();
     if (parryTimer  <= 0.0f && action == PlayerAction::PARRYING)  action = restoreAction();
+    if (dashTimer   <= 0.0f && action == PlayerAction::DASHING)   action = restoreAction();
 
-    if (!onGround) {
+    // Gravity is suspended for the whole dash so the burst stays flat and snappy.
+    if (!onGround && !isDashing()) {
         // Heavier gravity on the way down makes the arc feel snappy and
         // intentional instead of floaty (a classic Hollow-Knight-style tweak).
         float g = (velocity.y > 0.0f) ? gravity * 1.35f : gravity;
@@ -226,6 +253,23 @@ static const Color BLADE_COLOR = {200, 210, 240, 220};
 
 void PlayerEntity::draw() const {
     float cx = position.x + width / 2.0f;
+
+    // Dash trail: a few translucent afterimages trailing behind the burst
+    // direction, fading with distance — drawn first so the body sits on top.
+    if (isDashing()) {
+        const int GHOSTS = 4;
+        for (int i = 1; i <= GHOSTS; i++) {
+            float back = -dashDir * (float)i * 11.0f;            // offset opposite to motion
+            unsigned char a = (unsigned char)(110.0f * (1.0f - (float)i / (GHOSTS + 1)));
+            DrawRectangle((int)(position.x + back), (int)(position.y + 8),
+                          (int)(width), (int)(height - 8), {120, 200, 255, a});
+        }
+        // Subtle motion streak across the body's mid-line
+        float sx = position.x + (dashDir > 0.0f ? 0.0f : width);
+        DrawLineEx({sx - dashDir * 44.0f, position.y + height * 0.5f},
+                   {sx,                    position.y + height * 0.5f},
+                   3.0f, {180, 220, 255, 150});
+    }
 
     // Cloak
     DrawRectangle((int)(position.x - 3), (int)(position.y + 10),

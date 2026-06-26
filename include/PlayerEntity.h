@@ -12,7 +12,8 @@ enum class PlayerAction {
     JUMPING,
     FALLING,
     ATTACKING,
-    PARRYING
+    PARRYING,
+    DASHING
 };
 
 // All real-time physics and rendering data for the player.
@@ -61,8 +62,20 @@ struct PlayerEntity {
     float parryCooldownTimer  = 0.0f;
     float hitFlashTimer       = 0.0f;
 
+    // --- Dash ---
+    // A flat, snappy horizontal burst in the facing direction. Commits fully:
+    // it suspends gravity, overrides move/jump/attack/parry, and grants i-frames
+    // for its whole duration (an evade, not a deflect like parry).
+    float dashSpeed         = 720.0f;
+    float dashDuration      = 0.18f;
+    float dashCooldown      = 0.45f;
+    float dashTimer         = 0.0f;
+    float dashCooldownTimer = 0.0f;
+    float dashDir           = 1.0f;   // locked at dash start (+1 right, -1 left)
+
     bool isAttacking() const { return attackTimer > 0.0f; }
     bool isParrying()  const { return parryTimer  > 0.0f; }
+    bool isDashing()   const { return dashTimer   > 0.0f; }
 
     // --- Interface ---
     Rectangle getRect() const;

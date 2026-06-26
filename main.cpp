@@ -100,6 +100,13 @@ static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
     }
     DrawText(TextFormat("%d / %d", cur, mx), 20, 54, 16, {235, 215, 215, 255});
 
+    // Dash-cooldown pip: trailing the mask row, lit blue when the dash is
+    // ready and dimmed while it recharges.
+    bool dashReady = player.dashCooldownTimer <= 0.0f;
+    int  pipX      = 32 + totalMasks * 38;
+    DrawCircle(pipX, 32, 8, dashReady ? (Color){120, 200, 255, 255} : (Color){45, 60, 80, 255});
+    DrawCircleLines(pipX, 32, 8, {200, 220, 255, 200});
+
     if (player.stats) {
         DrawText(TextFormat("Lv %d   XP %d/%d",
                             player.stats->getLevel(),
@@ -515,7 +522,7 @@ int main() {
                 xpFlashTimer -= dt;
             }
 
-            const char* hint = "Z/J Attack  |  X/K Parry  |  I Bag  |  T Theme  |  ESC Pause";
+            const char* hint = "Z/J Attack  |  X/K Parry  |  Shift Dash  |  I Bag  |  T Theme  |  ESC Pause";
             DrawText(hint, SCREEN_W/2 - MeasureText(hint, 15)/2, SCREEN_H - 28, 15, {80, 70, 100, 255});
 
             if (gameState == GameState::PAUSED)    drawPauseOverlay();

@@ -12,6 +12,8 @@
 #include <cstdlib>
 #include <ctime>
 #include <cmath>
+#include <fstream>
+#include <string>
 
 // ── Window ───────────────────────────────────────────────────────────────────
 static constexpr int   SCREEN_W = 1280;
@@ -155,7 +157,7 @@ static void updateDrawMainMenu(GameState& state, bool& running, float time) {
         DrawText(start, SCREEN_W/2 - MeasureText(start, 26)/2, 420, 26, YELLOW);
     }
 
-    const char* quit = "ESC — Quit";
+    const char* quit = "S — Settings        ESC — Quit";
     DrawText(quit, SCREEN_W/2 - MeasureText(quit, 18)/2, 475, 18,
              {130, 120, 150, 255});
 
@@ -175,6 +177,9 @@ static void drawPauseOverlay() {
     DrawText("Press ESC to Resume",
              SCREEN_W/2 - MeasureText("Press ESC to Resume", 22)/2,
              SCREEN_H/2 + 10, 22, GRAY);
+    DrawText("Press S for Settings",
+             SCREEN_W/2 - MeasureText("Press S for Settings", 20)/2,
+             SCREEN_H/2 + 44, 20, {150, 140, 170, 255});
 }
 
 // ── Level-up screen (Phase 5: replaces the old cin attribute prompt) ──────────
@@ -236,6 +241,43 @@ static void drawInventoryScreen(const PlayerEntity& player) {
     DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 56, 18, {170, 170, 190, 255});
 }
 
+// ── Settings screen (volume / fullscreen; opened from menu or pause) ──────────
+static void drawSettingsScreen(const AudioManager& audio, bool fullscreen, int sel) {
+    DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {8, 6, 18, 215});
+    const char* t = "SETTINGS";
+    DrawText(t, SCREEN_W/2 - MeasureText(t, 44)/2, 90, 44, {220, 210, 255, 255});
+
+    const int rowX = SCREEN_W/2 - 220;
+    const int valX = SCREEN_W/2 + 40;
+    int y = 210;
+    const int rowH = 60;
+
+    auto bar = [&](int bx, int by, float v){
+        const int w = 180, h = 18;
+        DrawRectangle(bx, by, w, h, {35, 30, 50, 255});
+        DrawRectangle(bx, by, (int)(w * v), h, {150, 110, 220, 255});
+        DrawRectangleLines(bx, by, w, h, {120, 110, 150, 255});
+        DrawText(TextFormat("%d%%", (int)(v * 100 + 0.5f)), bx + w + 12, by, 18, {200, 200, 220, 255});
+    };
+
+    const char* labels[] = { "SFX Volume", "Music Volume", "Mute", "Fullscreen", "Back" };
+    for (int i = 0; i < 5; i++) {
+        bool on = (i == sel);
+        Color col = on ? (Color){255, 230, 140, 255} : (Color){190, 185, 205, 255};
+        if (on) DrawText(">", rowX - 28, y, 26, col);
+        DrawText(labels[i], rowX, y, 26, col);
+
+        if      (i == 0) bar(valX, y + 4, audio.sfxVolume);
+        else if (i == 1) bar(valX, y + 4, audio.musicVolume);
+        else if (i == 2) DrawText(audio.muted   ? "ON" : "OFF", valX, y, 26, col);
+        else if (i == 3) DrawText(fullscreen     ? "ON" : "OFF", valX, y, 26, col);
+        y += rowH;
+    }
+
+    const char* hint = "Up/Down select   |   Left/Right adjust   |   Enter on Back, or ESC to close";
+    DrawText(hint, SCREEN_W/2 - MeasureText(hint, 18)/2, SCREEN_H - 60, 18, {165, 160, 185, 255});
+}
+
 // ── Enemy stat table (seeds the RPG Enemy behind each EnemyEntity) ────────────
 // Mirrors the terminal RPG's createEnemies() roster. Each map spawn is seeded
 // from this table by index, giving a rough difficulty ramp by spawn order.
@@ -278,6 +320,35 @@ int main() {
     GameState  gameState  = GameState::MAIN_MENU;
     WorldTheme worldTheme = WorldTheme::SURFACE;
     bool running = true;
+
+    // ── Settings (persisted to settings.cfg in the working dir) ────────────────
+    int       settingsSel    = 0;                    // selected row on the SETTINGS screen
+    GameState settingsReturn = GameState::MAIN_MENU; // where to go when it closes
+    bool      fullscreen     = false;
+
+    auto loadSettings = [&]() {
+        std::ifstream f("settings.cfg");
+        if (!f.is_open()) return;
+        std::string k; float v;
+        while (f >> k >> v) {
+            if      (k == "sfx")        audio.sfxVolume   = v;
+            else if (k == "music")      audio.musicVolume = v;
+            else if (k == "mute")       audio.muted       = (v != 0.0f);
+            else if (k == "fullscreen") fullscreen        = (v != 0.0f);
+        }
+    };
+    auto saveSettings = [&]() {
+        std::ofstream f("settings.cfg");
+        if (!f.is_open()) return;
+        f << "sfx "        << audio.sfxVolume   << "\n"
+          << "music "      << audio.musicVolume << "\n"
+          << "mute "       << (audio.muted ? 1 : 0)  << "\n"
+          << "fullscreen " << (fullscreen   ? 1 : 0) << "\n";
+    };
+
+    loadSettings();
+    audio.applyMusicVolume();
+    if (fullscreen && !IsWindowFullscreen()) ToggleFullscreen();
 
     PlayerEntity player;
     std::vector<EnemyEntity> enemies;
@@ -680,7 +751,13 @@ int main() {
           }   // end live (non-frozen) PLAYING update
         }
         else if (gameState == GameState::PAUSED) {
-            if (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PLAYING;
+            if      (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PLAYING;
+            else if (IsKeyPressed(KEY_S)) {
+                settingsReturn = GameState::PAUSED;
+                settingsSel    = 0;
+                gameState      = GameState::SETTINGS;
+                audio.play(Sfx::UI_CONFIRM);
+            }
         }
         else if (gameState == GameState::INVENTORY) {
             if (IsKeyPressed(KEY_I) || IsKeyPressed(KEY_ESCAPE)) {
@@ -722,12 +799,51 @@ int main() {
                 gameState = GameState::PLAYING;
             }
         }
+        else if (gameState == GameState::MAIN_MENU) {
+            // ENTER/ESC are handled in updateDrawMainMenu (draw phase); here we
+            // only catch the Settings shortcut.
+            if (IsKeyPressed(KEY_S)) {
+                settingsReturn = GameState::MAIN_MENU;
+                settingsSel    = 0;
+                gameState      = GameState::SETTINGS;
+                audio.play(Sfx::UI_CONFIRM);
+            }
+        }
+        else if (gameState == GameState::SETTINGS) {
+            if (IsKeyPressed(KEY_UP))   { settingsSel = (settingsSel + 4) % 5; audio.play(Sfx::UI_MOVE); }
+            if (IsKeyPressed(KEY_DOWN)) { settingsSel = (settingsSel + 1) % 5; audio.play(Sfx::UI_MOVE); }
+
+            bool left  = IsKeyPressed(KEY_LEFT);
+            bool right = IsKeyPressed(KEY_RIGHT);
+            if (settingsSel == 0) {                 // SFX volume
+                if (right) audio.sfxVolume = fminf(1.0f, audio.sfxVolume + 0.1f);
+                if (left)  audio.sfxVolume = fmaxf(0.0f, audio.sfxVolume - 0.1f);
+                if (left || right) audio.play(Sfx::UI_MOVE);   // preview at the new level
+            } else if (settingsSel == 1) {          // Music volume
+                if (right) audio.musicVolume = fminf(1.0f, audio.musicVolume + 0.1f);
+                if (left)  audio.musicVolume = fmaxf(0.0f, audio.musicVolume - 0.1f);
+                if (left || right) audio.applyMusicVolume();
+            } else if (settingsSel == 2) {          // Mute toggle
+                if (left || right) { audio.muted = !audio.muted; audio.applyMusicVolume(); audio.play(Sfx::UI_MOVE); }
+            } else if (settingsSel == 3) {          // Fullscreen toggle
+                if (left || right) { fullscreen = !fullscreen; ToggleFullscreen(); audio.play(Sfx::UI_CONFIRM); }
+            } else if (settingsSel == 4) {          // Back
+                if (IsKeyPressed(KEY_ENTER)) { saveSettings(); audio.play(Sfx::UI_CONFIRM); gameState = settingsReturn; }
+            }
+            if (IsKeyPressed(KEY_ESCAPE)) { saveSettings(); gameState = settingsReturn; }
+        }
 
         // ── DRAW ──────────────────────────────────────────────────────────────
         BeginDrawing();
 
         if (gameState == GameState::MAIN_MENU) {
             updateDrawMainMenu(gameState, running, gameTime);
+        }
+        else if (gameState == GameState::SETTINGS && settingsReturn == GameState::MAIN_MENU) {
+            // Settings opened from the menu: atmospheric backdrop, then the panel.
+            drawSky({8, 4, 18, 255}, {20, 8, 35, 255});
+            drawCorruptionParticles(gameTime);
+            drawSettingsScreen(audio, fullscreen, settingsSel);
         }
         else {
             // Sky background (drawn outside camera so it fills screen)
@@ -862,6 +978,7 @@ int main() {
             if (gameState == GameState::PAUSED)    drawPauseOverlay();
             if (gameState == GameState::INVENTORY) drawInventoryScreen(player);
             if (gameState == GameState::LEVEL_UP)  drawLevelUpScreen(player);
+            if (gameState == GameState::SETTINGS)  drawSettingsScreen(audio, fullscreen, settingsSel);
 
             if (gameState == GameState::GAME_OVER) {
                 DrawRectangle(0, 0, SCREEN_W, SCREEN_H, {0, 0, 0, 160});

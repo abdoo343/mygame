@@ -1,5 +1,17 @@
 # Changelog — Ashen Depths
 
+## [Settings menu] — 2026-06-26
+A `SETTINGS` screen, reachable with **S** from the main menu or the pause
+overlay. Build clean.
+### Added
+- Adjustable **SFX volume**, **music volume** (with live preview), a **Mute**
+  toggle, and a **Fullscreen** toggle — navigate Up/Down, adjust Left/Right,
+  Enter/ESC to close.
+- Settings **persist** to `settings.cfg` (loaded on launch, saved on close); the
+  file is git-ignored as per-user runtime state.
+
+---
+
 ## [Audio — procedural SFX + ambient music] — 2026-06-26
 Sound, with **no external assets**: every effect is synthesized by
 `tools/gen_sfx.py` (standard-library only) into `assets/sfx/*.wav`. Build clean.

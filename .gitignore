@@ -40,3 +40,7 @@ mygame
 
 # debug information files
 *.dwo
+
+# Runtime user state (player settings + save game)
+settings.cfg
+savegame.txt

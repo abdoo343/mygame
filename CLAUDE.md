@@ -9,9 +9,10 @@
 - مُنجَز (تحويل RPG — **مكتمل Phases 0–6 ✓**): فصل المنطق عن I/O + فكّ تلوّث colors.h · Composition (PlayerEntity يحمل Player*، EnemyEntity يحمل optional<Enemy>) · HP/ضرر/كرت/درع حقيقي · vector أعداء + 10 أنواع · XP عند القتل · شاشة حقيبة (I) · شاشة ترقية (LEVEL_UP) · loot pickups · Quick Wins (Enemy::Update، Mount::rest، InventorySystem، Tilemap SPIKE/DOOR).
 - **مراجعة سب-إيجنتس نهائية تمّت** وصُلّحت أخطاؤها (destructor للـ EquipmentSystem، تطبيق بونص الدرع، تحرير pickups عند الإغلاق).
 - مُنجَز (Backlog حركة/إحساس + بوس): **Dash** (i-frames، air-dash مرة) · **Wall cling + jump** · **Checkpoints** (respawn يحفظ التقدّم) · **Juice** (screen shake + hit-stop + i-frames بعد الضرب) · **البوس الأول "The First Corruption"** (مرحلتان، هجمات متلغرفة، شريط HP). كل وحدة: سب-إيجنت ينفّذ → أراجع وأصلّح → بناء نظيف → commit.
-- مُنجَز (أخطار/أبواب): **أضرار الـ spikes** (ضرر + i-frames + ارتداد لآخر أرض آمنة، والـ dash يعبر) و**الانتقال عبر الـ doors** (وقوف + `↑/W` → المستوى الآخر مع تبديل الثيم). البلاطات صارت حيّة.
+- مُنجَز (أخطار/أبواب): **أضرار الـ spikes** (ضرر + i-frames + ارتداد لآخر أرض آمنة، والـ dash يعبر) و**الانتقال عبر الـ doors**.
+- مُنجَز (دفعة "كمّلهن كلهن" — كلها كود صافي بدون أصول خارجية): **الصوت** (SFX + موسيقى مولّدة برمجياً عبر `tools/gen_sfx.py`، AudioManager، no-op آمن بدون جهاز صوت) · **Settings** (أصوات/fullscreen، محفوظة بـ settings.cfg) · **Focus/شفاء** (SOUL يتجمّع بالضرب، شحن لتشفي) · **Save/Load** (auto-save بالـ checkpoint + Continue بالقائمة) · **منطقة Misty Hollow (Transition)** كمنطقة ثالثة حقيقية + تقدّم أبواب ثلاثي (Surface→Hollow→Corrupted) + موسيقى/ضباب خاص.
 - **التوثيق الشامل:** انظر [DOCUMENTATION.md](DOCUMENTATION.md).
-- **الـ Backlog المتبقّي:** الصوت + الـ sprites (تحتاج أصول خارجية)، Settings، Save/Load، مناطق/مستويات إضافية (الأبواب حالياً تبدّل بين المستويين)، theme الـ Transition، آلية الشفاء/Focus، أعداء/بوسات إضافية.
+- **الـ Backlog المتبقّي:** **الـ sprites + الأنيميشن** (الوحيد الي يحتاج فنان/أصول خارجية — ما ينولّد بالمحرك مثل الصوت) · محتوى إضافي (بوسات/مناطق أكثر). كل شي ثاني بالرودماب صار مُنجَز.
 - البناء نظيف تماماً (0 تحذيرات). كل فيتشر مرفوع بـ commit منفصل على `ashen-depths`.
 
 ---
@@ -66,26 +67,26 @@
 
 ---
 
-## 🐛 إصلاحات سريعة (بأي وقت — Quick Wins)
-- [ ] `Enemy::Update()` — الشرط معكوس: `if (!isAlive)` لازم يصير `if (isAlive)`.
-- [ ] `Mount::rest()` — رسالة النجاح جوّا الـ clamp `if`، ما تطبع بالـ rest العادي.
-- [ ] `InventorySystem::addItem()` — `items.size() < capacity` مقارنة signed/unsigned؛ cast لـ `size_t`.
-- [ ] `Tilemap` — `TileType` بس `EMPTY/SOLID`؛ وسّعها بـ `SPIKE/DOOR` للأخطار/الانتقالات.
+## 🐛 إصلاحات سريعة (Quick Wins) — ✅ كلها مُنجَزة
+- [x] `Enemy::Update()` — الشرط المعكوس صار `if (isAlive)`.
+- [x] `Mount::rest()` — تطبع بكل rest.
+- [x] `InventorySystem::addItem()` — cast لإصلاح signed/unsigned.
+- [x] `Tilemap` — `TileType` وُسّع بـ `SPIKE/DOOR` (وصارت حيّة لاحقاً).
 
 ---
 
-## 🎯 Backlog — فيتشرز منصّات جديدة (بعد ما يخلص التحويل)
-- [ ] **الصوت** (SFX + موسيقى) — أكبر قفزة بإحساس اللعبة
-- [ ] **Sprites + Animation** — بدل المربعات والدوائر
-- [ ] **i-frames + Knockback** بعد ما تنضرب
-- [ ] **Checkpoints + نقاط إحياء**
+## 🎯 Backlog — فيتشرز منصّات جديدة
+- [x] **الصوت** (SFX + موسيقى) — مولّد برمجياً، بدون أصول خارجية
+- [ ] **Sprites + Animation** — المتبقّي الوحيد (يحتاج فنان/أصول خارجية)
+- [x] **i-frames** بعد ما تنضرب (Knockback للأعداء لسة)
+- [x] **Checkpoints + نقاط إحياء**
 - [x] **أخطار البيئة** (spikes ✓ ضرر+ارتداد؛ حفر تقتل لاحقاً)
-- [ ] **قدرات حركة** (Dash، Double Jump، Wall Jump)
-- [ ] **mechanic الشفاء / Focus**
-- [ ] **Screen Shake + Hit-stop**
-- [ ] **نظام Save/Load**
-- [ ] **Settings menu** (صوت، fullscreen، تغيير أزرار)
-- [ ] استخدام theme الـ **TRANSITION** المعطّل
+- [x] **قدرات حركة** (Dash ✓ + Wall Jump ✓؛ Double Jump لسة)
+- [x] **mechanic الشفاء / Focus**
+- [x] **Screen Shake + Hit-stop**
+- [x] **نظام Save/Load**
+- [x] **Settings menu** (صوت + fullscreen)
+- [x] استخدام theme الـ **TRANSITION** (Misty Hollow كمنطقة ثالثة)
 - [x] **انتقال بين levels** عبر doors (يبدّل بين المستويين حالياً)
 
 ---

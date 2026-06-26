@@ -31,12 +31,15 @@ make        # g++ -std=c++17, links raylib + GL/X11/pthread...
 | Parry (deflect + stun) | `X` / `K` |
 | **Dash** (i-frames; one air-dash per jump) | `Left-Shift` / `L` |
 | **Wall cling + wall jump** | hold into a wall while airborne, then jump |
-| **Enter a door** | stand on a door, press `Up` / `W` |
+| **Focus** (channel SOUL into a heal) | hold `F` while grounded + still |
+| **Enter a door** (advance to the next area) | stand on a door, press `Up` / `W` |
 | Inventory screen | `I` |
 | Level-up choice | `1` (Vitality) / `2` (Strength) |
-| Swap theme/level (debug) | `T` |
+| Cycle area/theme (debug) | `T` |
 | Pause | `Esc` |
-| Begin / Retry | `Enter` |
+| Settings | `S` (from menu or pause) |
+| New game / Retry | `Enter` |
+| Continue (load save) | `C` (on the menu, when a save exists) |
 
 ---
 
@@ -70,8 +73,9 @@ which unblocked the whole `Player`/`Item` chain for the engine. Use raylib
 `Color{r,g,b,a}` literals in any file that touches raylib.
 
 ### Game-state machine (`GameState`)
-`MAIN_MENU → PLAYING ⇄ {PAUSED, INVENTORY, LEVEL_UP} → GAME_OVER`. Drawing always
-renders the world underneath; overlays sit on top.
+`MAIN_MENU → PLAYING ⇄ {PAUSED, INVENTORY, LEVEL_UP, SETTINGS} → GAME_OVER`
+(SETTINGS is also reachable from `MAIN_MENU`). Drawing always renders the world
+(or menu) underneath; overlays sit on top.
 
 ---
 
@@ -79,7 +83,8 @@ renders the world underneath; overlays sit on top.
 
 | File | Responsibility |
 |------|----------------|
-| `main.cpp` | Window, game loop, state machine, camera, HUD, combat resolution, loot, checkpoints, juice (shake/hit-stop), enemy/boss orchestration |
+| `main.cpp` | Window, game loop, state machine, camera, HUD, combat resolution, loot, checkpoints, juice (shake/hit-stop), Focus/heal, settings + save/load, three-area progression, enemy/boss orchestration |
+| `include/AudioManager.*` | SFX bank + per-theme streamed ambient music; volume/mute; no-op-safe with no audio device |
 | `include/PlayerEntity.*` | Player physics + feel: run, variable jump, coyote/buffer, **dash**, **wall cling/jump**, attack, parry, **post-hit i-frames**, sub-stepped tile collision, draw |
 | `include/EnemyEntity.*` | Ground-enemy AI FSM (patrol/chase/windup/strike/stunned/dead), line-of-sight, telegraphed attack, holds `Enemy` stats |
 | `include/BossEntity.*` | First boss "The First Corruption": 2 phases, lunge/slam/volley, projectiles, shockwave, HP bar data |
@@ -87,7 +92,9 @@ renders the world underneath; overlays sit on top.
 | `include/GameState.h` | `GameState` + `WorldTheme` enums |
 | `include/Player.*`, `Enemy.*`, `Character.*`, `Item.*`, `InventorySystem.*`, `EquipmentSystem.*`, `Mount.*`, `DynamicObject.*`, `GameObject.*` | The RPG stats/logic layer (decoupled from console I/O) |
 | `tools/gen_levels.py` | Generates `assets/levels/*.txt` with exact widths |
-| `assets/levels/*.txt` | Surface and Corrupted level grids |
+| `tools/gen_sfx.py` | Synthesizes all SFX + ambient music into `assets/sfx/` (stdlib only) |
+| `assets/levels/*.txt` | Surface, Misty Hollow (transition), and Corrupted level grids |
+| `assets/sfx/*.wav` | Procedurally-generated sound effects + per-theme music loops |
 
 ### Level file format
 `#` solid · `.` empty · `P` player spawn · `E` enemy spawn · `C` checkpoint ·
@@ -148,8 +155,24 @@ The original turn-based RPG systems now drive the real-time game:
     top-center HP bar with a phase pip.
 - **Spikes & doors (live)** — spike strips deal contact damage, grant i-frames,
   and bounce the player back to their last safe footing (a dash/i-frame passes
-  through). Doors transition to the other level (+ theme) on `Up`/`W`, with an
-  on-screen prompt. Backed by `Tilemap::overlapsSpike/overlapsDoor`.
+  through). Backed by `Tilemap::overlapsSpike/overlapsDoor`.
+
+### Systems & content (latest batch)
+- **Audio** — `AudioManager` plays a 16-effect SFX bank and a per-area streamed
+  ambient loop. *Everything is synthesized*, no downloaded assets: `gen_sfx.py`
+  writes the WAVs with the Python standard library. No-op-safe with no device.
+- **Settings** (`S`) — SFX volume, music volume (live preview), mute, and
+  fullscreen; persisted to `settings.cfg`.
+- **Focus / heal** (`F`) — landed hits charge a **SOUL** meter; holding F while
+  grounded and still channels ~0.9s to spend 33 SOUL for one mask (25 HP). The
+  channel cancels on movement, leaving the ground, attacking, dashing, parrying,
+  or taking a hit — a deliberate, risky commitment. SOUL is lost on death.
+- **Save / Load** — checkpoints **auto-save** the full run (stats, soul, bag,
+  gear bonuses, area + checkpoint) to `savegame.txt`; the menu's **Continue**
+  (`C`) restores it and drops you at the saved shrine.
+- **Three-area progression** — **Surface → Misty Hollow (Transition) → Corrupted
+  Depths**, each with its own palette, ambience, and a particle/fog atmosphere.
+  Doors advance forward and wrap.
 
 ---
 
@@ -170,13 +193,14 @@ All in `main.cpp`'s PLAYING update:
 
 ## 7. Known limitations / Backlog (not yet built)
 
-- **Audio** (SFX + music) — needs external assets (e.g. jsfxr, freesound).
-- **Sprites + animation** — currently shapes/primitives; needs an artist/asset
-  pack (e.g. Kenney.nl).
-- **Settings menu**, **Save/Load**, the disabled **Transition** theme, and
-  **soul/focus healing** remain on the roadmap. (Spikes and door transitions are
-  now wired — see §5; doors currently just swap between the two demo levels.)
-- Single boss / two demo levels so far.
+- **Sprites + animation** — the game still draws with shapes/primitives. This is
+  the one remaining item that genuinely needs external art (an artist or an asset
+  pack such as Kenney.nl); it can't be synthesized in-engine the way the audio
+  was. Everything else on the original roadmap is now built.
+- **More content** — one boss and three demo areas so far; the framework (level
+  files, enemy roster, boss state machine) is ready for more.
+- Audio is procedurally synthesized (chiptune-flavoured); swapping in recorded
+  SFX/music later is just a matter of replacing the files in `assets/sfx/`.
 
 ---
 

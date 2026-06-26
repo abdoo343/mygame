@@ -11,5 +11,5 @@ public:                                                                         
     // دالة التحديث للذكاء الاصطناعي مستقبلا
     void Update() override;
 
-    int getXPReward();
+    int getXPReward() const;
 };

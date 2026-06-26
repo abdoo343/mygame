@@ -38,12 +38,9 @@ Rectangle EnemyEntity::getAttackHitbox() const {
 
 void EnemyEntity::receiveDamage(int dmg) {
     if (!alive()) return;
-    hp -= dmg;
+    stats->takeDamage(dmg);          // armor mitigation handled in the RPG layer
     hitFlashTimer = 0.18f;
-    if (hp <= 0) {
-        hp = 0;
-        state = EnemyState::DEAD;
-    }
+    if (!stats->checkAlive()) state = EnemyState::DEAD;
 }
 
 void EnemyEntity::getStunned(float dur) {
@@ -291,7 +288,8 @@ void EnemyEntity::draw() const {
 
     // HP bar
     DrawRectangle((int)position.x, (int)position.y - 12, (int)width, 7, {40, 15, 15, 255});
-    int filled = (int)(width * (float)hp / maxHP);
+    int mhp = getMaxHP(); if (mhp < 1) mhp = 1;
+    int filled = (int)(width * (float)getHP() / mhp);
     if (filled > 0)
         DrawRectangle((int)position.x, (int)position.y - 12, filled, 7, {210, 50, 50, 255});
     DrawRectangleLinesEx({position.x, position.y - 12.0f, width, 7.0f}, 1.0f, {120, 40, 40, 255});

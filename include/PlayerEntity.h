@@ -2,6 +2,8 @@
 #include "raylib.h"
 
 struct Tilemap;  // forward declaration — full include lives in PlayerEntity.cpp
+class  Player;   // RPG stats layer — included only in the .cpp / main, to keep
+                 // the colors.h-tainted item chain out of this header
 
 // What the player is physically doing right now
 enum class PlayerAction {
@@ -14,8 +16,8 @@ enum class PlayerAction {
 };
 
 // All real-time physics and rendering data for the player.
-// RPG stats (HP, ATK, inventory) will live in the existing Player class
-// and connect here in a later phase.
+// RPG stats (HP, ATK, inventory, XP) live in the Player class and connect here
+// via the non-owning `stats` pointer below (composition, set up by main).
 struct PlayerEntity {
 
     // --- Position & Physics ---
@@ -40,9 +42,10 @@ struct PlayerEntity {
     float jumpBuffer   = 0.12f;
     float jumpBufTimer = 0.0f;
 
-    // --- HP Masks (Hollow Knight style, 4 masks) ---
-    int maxMasks     = 4;
-    int currentMasks = 4;
+    // --- RPG stats (composition) ---
+    // Non-owning: main owns the Player (unique_ptr) and points this at it.
+    // HP, attack power, inventory, XP and leveling all live there now.
+    Player* stats = nullptr;
 
     // --- Attack ---
     float attackDuration      = 0.20f;
@@ -64,7 +67,7 @@ struct PlayerEntity {
     // --- Interface ---
     Rectangle getRect() const;
     Rectangle getAttackHitbox() const;
-    bool receiveHit();
+    bool receiveHit(int damage);   // routes damage through Player::takeDamage (armor); parry deflects
     void handleInput();
     void applyPhysics(float dt);
     void collideWithMap(float dt, const Tilemap& map);  // axis-separated tile collision

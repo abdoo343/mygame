@@ -9,7 +9,7 @@ Enemy::Enemy(int id, string name, float x, float y, float sX, float sY, int hp, 
     xpReward = xp;
 }
 
-int Enemy::getXPReward() {
+int Enemy::getXPReward() const {
     return xpReward;
 }
 

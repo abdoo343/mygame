@@ -37,13 +37,13 @@ LEVELS = {
         platforms=[(7, 42, 46), (8, 22, 26), (9, 20, 25),
                    (10, 36, 41), (11, 12, 16), (12, 28, 32), (13, 4, 8)],
         player=(13, 2),
-        enemies=[(14, 30)],
+        enemies=[(14, 14), (14, 30), (6, 44)],   # two on the ground, one on a high platform
     ),
     "corrupted.txt": build(
         platforms=[(6, 30, 34), (8, 24, 28), (9, 40, 44),
                    (10, 14, 18), (11, 32, 37), (12, 6, 9)],
         player=(13, 2),
-        enemies=[(14, 24)],
+        enemies=[(14, 8), (14, 24), (7, 26)],
     ),
 }
 

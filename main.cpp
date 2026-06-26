@@ -3,8 +3,10 @@
 #include "PlayerEntity.h"
 #include "EnemyEntity.h"
 #include "Tilemap.h"
+#include "Player.h"     // RPG stats layer (composition); colors.h-free, raylib-safe
 
 #include <vector>
+#include <memory>
 #include <cstdlib>
 #include <ctime>
 #include <cmath>
@@ -81,13 +83,29 @@ static void drawCorruptionParticles(float time) {
 }
 
 
-// HP mask row at top-left
+// HP masks (each icon = 25 HP) + exact health & level/XP, all driven by the
+// RPG stats now living on the player via composition.
 static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
-    for (int i = 0; i < player.maxMasks; i++) {
-        bool full  = (i < player.currentMasks);
+    const int HP_PER_MASK = 25;
+    int cur = player.stats ? player.stats->getCurrentHealth() : 0;
+    int mx  = player.stats ? player.stats->getMaxHealth()     : 0;
+    int totalMasks  = mx / HP_PER_MASK; if (totalMasks < 1) totalMasks = 1;
+    int filledMasks = (cur + HP_PER_MASK - 1) / HP_PER_MASK;   // ceil
+
+    for (int i = 0; i < totalMasks; i++) {
+        bool full  = (i < filledMasks);
         Color fill = full ? (Color){200, 60, 60, 255} : (Color){50, 30, 30, 255};
         DrawCircle(32 + i * 38, 32, 14, fill);
         DrawCircleLines(32 + i * 38, 32, 14, WHITE);
+    }
+    DrawText(TextFormat("%d / %d", cur, mx), 20, 54, 16, {235, 215, 215, 255});
+
+    if (player.stats) {
+        DrawText(TextFormat("Lv %d   XP %d/%d",
+                            player.stats->getLevel(),
+                            player.stats->getExperience(),
+                            player.stats->getExperienceToNextLevel()),
+                 20, 74, 15, {200, 200, 230, 255});
     }
 
     // Theme label (debug / atmospheric)
@@ -145,6 +163,24 @@ static void drawPauseOverlay() {
              SCREEN_H/2 + 10, 22, GRAY);
 }
 
+// ── Enemy stat table (seeds the RPG Enemy behind each EnemyEntity) ────────────
+// Mirrors the terminal RPG's createEnemies() roster. Each map spawn is seeded
+// from this table by index, giving a rough difficulty ramp by spawn order.
+struct EnemySeed { int id; const char* name; int hp; int atk; int xp; };
+static const EnemySeed ENEMY_TYPES[] = {
+    {101, "Slime",            30,  5,  10},
+    {102, "Goblin Scout",     50,  10, 15},
+    {103, "Wild Wolf",        40,  15, 20},
+    {104, "Bandit Thug",      80,  15, 25},
+    {105, "Orc Warrior",      120, 20, 35},
+    {106, "Dark Mage",        60,  30, 40},
+    {107, "Assassin",         70,  40, 50},
+    {108, "Armored Troll",    150, 25, 60},
+    {109, "Fire Demon",       130, 35, 75},
+    {110, "Dragon Hatchling", 200, 50, 100},
+};
+static constexpr int ENEMY_TYPE_COUNT = (int)(sizeof(ENEMY_TYPES) / sizeof(ENEMY_TYPES[0]));
+
 // ── Entry point ───────────────────────────────────────────────────────────────
 int main() {
     srand((unsigned)time(nullptr));
@@ -158,8 +194,17 @@ int main() {
     bool running = true;
 
     PlayerEntity player;
-    EnemyEntity  enemy;
+    std::vector<EnemyEntity> enemies;
     float parryFlashTimer = 0.0f;
+
+    // The player's RPG stats live in a heap Player (owns inventory/equipment);
+    // PlayerEntity holds a non-owning pointer to it (composition).
+    auto playerStats = std::make_unique<Player>(1, "Ashen Wanderer",
+                                                0.0f, 0.0f, 0.0f, 0.0f,
+                                                /*hp*/100, /*atk*/25,
+                                                /*invCapacity*/8, /*luck*/0,
+                                                /*startPotions*/3);
+    player.stats = playerStats.get();
 
     // Load levels (fall back to a flat default if a file is missing)
     Tilemap surfaceMap, corruptedMap;
@@ -167,17 +212,20 @@ int main() {
     if (!corruptedMap.loadFromFile("assets/levels/corrupted.txt")) corruptedMap.loadDefault();
     Tilemap* map = &surfaceMap;
 
-    // Place player + enemy at the active map's spawn markers
+    // Place the player and seed one enemy per spawn marker in the active map.
     auto spawnInto = [&](Tilemap* m) {
         player.position = m->playerSpawn;
         player.velocity = {0.0f, 0.0f};
         player.onGround = false;
-        enemy = EnemyEntity();
-        if (!m->enemySpawns.empty()) {
-            enemy.position = { m->enemySpawns[0].x,
-                               m->enemySpawns[0].y - enemy.height };  // rest on ground
-        } else {
-            enemy.hp = 0;                                             // no enemy here
+
+        enemies.clear();
+        for (size_t i = 0; i < m->enemySpawns.size(); i++) {
+            const EnemySeed& s = ENEMY_TYPES[i % ENEMY_TYPE_COUNT];
+            enemies.emplace_back();
+            EnemyEntity& e = enemies.back();
+            e.position = { m->enemySpawns[i].x,
+                           m->enemySpawns[i].y - e.height };   // rest on the ground tile
+            e.stats.emplace(s.id, s.name, 0.0f, 0.0f, 0.0f, 0.0f, s.hp, s.atk, s.xp);
         }
     };
     spawnInto(map);
@@ -220,33 +268,43 @@ int main() {
                 spawnInto(map);
             }
 
-            // Enemy AI: patrol / chase / attack, with gravity + tile collision
+            // Enemy AI + combat, for every enemy on the map
             Vector2 playerCenter = { player.position.x + player.width  * 0.5f,
                                      player.position.y + player.height * 0.5f };
-            enemy.update(dt, *map, playerCenter);
+            for (EnemyEntity& e : enemies) {
+                e.update(dt, *map, playerCenter);
+                if (!e.alive()) continue;
 
-            if (enemy.alive()) {
-                // Enemy strike hits the player (mirrors the player's own attack
-                // resolution). The player can parry it during its swing.
-                if (enemy.isStriking() && !enemy.strikeLanded &&
-                    CheckCollisionRecs(enemy.getAttackHitbox(), player.getRect())) {
-                    bool parried = player.receiveHit();
-                    enemy.strikeLanded = true;
+                // Enemy strike -> player. A parry deflects it and stuns the enemy.
+                if (e.isStriking() && !e.strikeLanded &&
+                    CheckCollisionRecs(e.getAttackHitbox(), player.getRect())) {
+                    bool parried = player.receiveHit(e.getAttackDamage());
+                    e.strikeLanded = true;
                     if (parried) {
-                        enemy.getStunned(1.5f);
+                        e.getStunned(1.5f);
                         parryFlashTimer = 0.7f;
                     }
                 }
-                // Player nail hits the enemy — one hit per swing
-                if (player.isAttacking() && !player.attackHitLanded &&
-                    CheckCollisionRecs(player.getAttackHitbox(), enemy.rect())) {
-                    enemy.receiveDamage(1);
-                    player.attackHitLanded = true;
+            }
+
+            // Player nail -> the first enemy it overlaps this swing.
+            // Damage = attackPower + weapon bonus, doubled on a crit (via stats).
+            if (player.isAttacking() && !player.attackHitLanded) {
+                for (EnemyEntity& e : enemies) {
+                    if (!e.alive()) continue;
+                    if (CheckCollisionRecs(player.getAttackHitbox(), e.rect())) {
+                        bool crit = false;
+                        int  dmg  = player.stats ? player.stats->rollAttackDamage(crit) : 1;
+                        e.receiveDamage(dmg);
+                        player.attackHitLanded = true;
+                        break;   // one enemy per swing
+                    }
                 }
             }
 
-            // Game over
-            if (player.currentMasks <= 0) gameState = GameState::GAME_OVER;
+            // Game over when the player's health is gone
+            if (player.stats && !player.stats->checkAlive())
+                gameState = GameState::GAME_OVER;
 
             if (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PAUSED;
         }
@@ -255,11 +313,15 @@ int main() {
         }
         else if (gameState == GameState::GAME_OVER) {
             if (IsKeyPressed(KEY_ENTER)) {
-                player     = PlayerEntity();
-                worldTheme = WorldTheme::SURFACE;
-                map        = &surfaceMap;
+                player      = PlayerEntity();
+                playerStats = std::make_unique<Player>(1, "Ashen Wanderer",
+                                                       0.0f, 0.0f, 0.0f, 0.0f,
+                                                       100, 25, 8, 0, 3);
+                player.stats = playerStats.get();   // re-point after the reset
+                worldTheme  = WorldTheme::SURFACE;
+                map         = &surfaceMap;
                 spawnInto(map);
-                gameState  = GameState::PLAYING;
+                gameState   = GameState::PLAYING;
             }
         }
 
@@ -278,7 +340,7 @@ int main() {
 
             BeginMode2D(cam);
                 map->draw(pal.platformFill, pal.platformEdge, cam.target, SCREEN_W, SCREEN_H);
-                enemy.draw();
+                for (const EnemyEntity& e : enemies) e.draw();
                 player.draw();
             EndMode2D();
 

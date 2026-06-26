@@ -1,5 +1,7 @@
 #pragma once
 #include "raylib.h"
+#include "Enemy.h"     // RPG stats layer (HP/ATK/XP). colors.h-free, raylib-safe.
+#include <optional>
 
 struct Tilemap;  // forward declaration — full include lives in EnemyEntity.cpp
 
@@ -36,8 +38,8 @@ struct EnemyEntity {
     bool onGround    = false;
     bool facingRight = false;
 
-    // --- Health ---
-    int maxHP = 5, hp = 5;
+    // --- Health / stats (composition: the RPG Enemy drives HP/ATK/XP) ---
+    std::optional<Enemy> stats;   // empty == no enemy in this slot
 
     // --- Senses ---
     float detectRange = 340.0f;   // distance at which it starts chasing
@@ -60,8 +62,15 @@ struct EnemyEntity {
 
     EnemyState state = EnemyState::PATROL;
 
-    bool      alive()      const { return hp > 0; }
+    bool      alive()      const { return stats.has_value() && stats->checkAlive(); }
     bool      isStriking() const { return state == EnemyState::STRIKE; }
+
+    // Stat reads routed through the RPG layer (0 / 1 fallbacks if unseeded).
+    int  getHP()           const { return stats ? stats->getCurrentHealth() : 0; }
+    int  getMaxHP()        const { return stats ? stats->getMaxHealth()     : 1; }
+    int  getAttackDamage() const { return stats ? stats->getAttackPower()   : 0; }
+    int  getXP()           const { return stats ? stats->getXPReward()      : 0; }
+
     Rectangle rect() const;
     Rectangle getAttackHitbox() const;
 

@@ -1,5 +1,6 @@
 #include "PlayerEntity.h"
 #include "Tilemap.h"
+#include "Player.h"   // RPG stats layer (composition target for `stats`)
 #include <cmath>
 
 Rectangle PlayerEntity::getRect() const {
@@ -11,12 +12,12 @@ Rectangle PlayerEntity::getAttackHitbox() const {
     return {hbX, position.y + height * 0.25f, 42.0f, 22.0f};
 }
 
-bool PlayerEntity::receiveHit() {
+// A parry deflects the blow entirely (no damage). Otherwise the hit is routed
+// through the RPG stats so armor mitigation and death are handled in one place.
+bool PlayerEntity::receiveHit(int damage) {
     if (isParrying()) return true;
-    if (currentMasks > 0) {
-        currentMasks--;
-        hitFlashTimer = 0.25f;
-    }
+    if (stats) stats->takeDamage(damage);
+    hitFlashTimer = 0.25f;
     return false;
 }
 

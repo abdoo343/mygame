@@ -5,6 +5,7 @@
 #include "BossEntity.h"
 #include "Tilemap.h"
 #include "Player.h"     // RPG stats layer (composition); colors.h-free, raylib-safe
+#include "AudioManager.h"
 
 #include <vector>
 #include <memory>
@@ -270,6 +271,9 @@ int main() {
     InitWindow(SCREEN_W, SCREEN_H, GAME_TITLE);
     SetTargetFPS(TARGET_FPS);
 
+    AudioManager audio;
+    audio.init();   // no-op-safe if there's no audio device
+
     // Game objects
     GameState  gameState  = GameState::MAIN_MENU;
     WorldTheme worldTheme = WorldTheme::SURFACE;
@@ -297,6 +301,12 @@ int main() {
     // Hit-stop: a few frozen frames on impact. While > 0 the PLAYING update is
     // skipped (draw still runs), holding the frame on screen for a punchy hit.
     float hitStopTimer = 0.0f;
+
+    // SFX edge-tracking: fire a one-shot on the rising edge of an action rather
+    // than every frame it's held. prevVelY catches the jump/wall-jump impulse.
+    bool  sfxWasAttacking = false;
+    bool  sfxWasDashing   = false;
+    float prevVelY        = 0.0f;
 
     // Respawn anchor for the active level. Defaults to the level's player spawn
     // (set in spawnInto) and advances to a checkpoint once one is touched.
@@ -378,6 +388,17 @@ int main() {
         float dt = GetFrameTime();
         gameTime += dt;
 
+        audio.update();   // pump the active music stream
+
+        // Ambient music follows the world: dark drone on the menu and in the
+        // Corrupted depths, a warm pad on the Surface. playMusic no-ops when the
+        // requested track already matches the current one.
+        if (gameState == GameState::MAIN_MENU)
+            audio.playMusic(MusicTrack::CORRUPTED);
+        else
+            audio.playMusic(worldTheme == WorldTheme::SURFACE
+                            ? MusicTrack::SURFACE : MusicTrack::CORRUPTED);
+
         const ThemePalette& pal = THEME_PALETTES[(int)worldTheme];
 
         // ── UPDATE ────────────────────────────────────────────────────────────
@@ -391,6 +412,16 @@ int main() {
             player.handleInput();
             player.applyPhysics(dt);
             player.collideWithMap(dt, *map);
+
+            // ── SFX on the rising edge of each action this frame ────────────────
+            if (player.isAttacking() && !sfxWasAttacking) audio.play(Sfx::ATTACK);
+            if (player.isDashing()   && !sfxWasDashing)   audio.play(Sfx::DASH);
+            // The jump/wall-jump impulse: velocity snaps strongly upward in one
+            // frame, so catch that transition rather than the held state.
+            if (player.velocity.y < -300.0f && prevVelY > -100.0f) audio.play(Sfx::JUMP);
+            sfxWasAttacking = player.isAttacking();
+            sfxWasDashing   = player.isDashing();
+            prevVelY        = player.velocity.y;
 
             // ── Spikes: contact damage + bounce to last safe footing ────────────
             // A slightly inset probe so a graze along the edge doesn't trigger;
@@ -411,6 +442,7 @@ int main() {
                     if (player.stats && player.stats->getCurrentHealth() < before) {
                         addShake(9.0f, 0.25f);
                         hitStopTimer = fmaxf(hitStopTimer, 0.08f);
+                        audio.play(Sfx::HURT);
                     }
                     player.position = lastSafePos;            // throw back onto safe ground
                     player.velocity = {0.0f, 0.0f};
@@ -424,6 +456,7 @@ int main() {
             // 'P' marker (never on a door) means there's no immediate bounce-back.
             atDoor = map->overlapsDoor(player.getRect());
             if (atDoor && (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W))) {
+                audio.play(Sfx::DOOR);
                 worldTheme = (map == &surfaceMap) ? WorldTheme::CORRUPTED
                                                   : WorldTheme::SURFACE;
                 map = (map == &surfaceMap) ? &corruptedMap : &surfaceMap;
@@ -470,9 +503,11 @@ int main() {
                         parryFlashTimer = 0.7f;
                         addShake(7.0f, 0.20f);
                         hitStopTimer = fmaxf(hitStopTimer, 0.07f);
+                        audio.play(Sfx::PARRY);
                     } else if (player.stats && player.stats->getCurrentHealth() < before) {
                         addShake(9.0f, 0.25f);            // a real hit landed
                         hitStopTimer = fmaxf(hitStopTimer, 0.08f);
+                        audio.play(Sfx::HURT);
                     }
                 }
             }
@@ -499,9 +534,11 @@ int main() {
                             parryFlashTimer = 0.7f;
                             addShake(8.0f, 0.22f);
                             hitStopTimer = fmaxf(hitStopTimer, 0.07f);
+                            audio.play(Sfx::PARRY);
                         } else if (player.stats && player.stats->getCurrentHealth() < before) {
                             addShake(10.0f, 0.28f);       // a real boss hit landed
                             hitStopTimer = fmaxf(hitStopTimer, 0.09f);
+                            audio.play(Sfx::HURT);
                         }
                     };
 
@@ -545,6 +582,7 @@ int main() {
                         e.receiveDamage(dmg);
                         player.attackHitLanded = true;
                         hitStopTimer = fmaxf(hitStopTimer, 0.045f);   // brief impact freeze on a clean nail hit
+                        audio.play(e.alive() ? Sfx::ENEMY_HIT : Sfx::ENEMY_DIE);
 
                         // Kill -> award XP, then roll for a loot drop
                         if (!e.alive() && player.stats) {
@@ -587,6 +625,7 @@ int main() {
                 player.attackHitLanded = true;
                 hitStopTimer = fmaxf(hitStopTimer, 0.05f);
                 addShake(crit ? 7.0f : 4.0f, 0.16f);
+                audio.play(Sfx::BOSS_HIT);
 
                 // Boss defeated: a big XP reward, a strong jolt, and a victory flash.
                 if (wasAlive && !boss.alive() && player.stats) {
@@ -594,6 +633,7 @@ int main() {
                     bossVictoryFlashTimer = 3.0f;
                     addShake(16.0f, 0.55f);
                     hitStopTimer = fmaxf(hitStopTimer, 0.12f);
+                    audio.play(Sfx::BOSS_DIE);
                 }
             }
 
@@ -608,6 +648,7 @@ int main() {
                     respawnPoint = { cp.x, cp.y - player.height };
                     if (player.stats) player.stats->heal(player.stats->getMaxHealth());
                     checkpointFlashTimer = 1.2f;
+                    audio.play(Sfx::CHECKPOINT);
                 }
             }
 
@@ -619,6 +660,7 @@ int main() {
                 if (canHold && CheckCollisionRecs(pickups[i].rect(), player.getRect())) {
                     player.stats->pickUpItem(pickups[i].item);   // ownership -> bag
                     pickups.erase(pickups.begin() + i);
+                    audio.play(Sfx::PICKUP);
                 } else {
                     i++;   // bag full or not touching -> leave it on the ground
                 }
@@ -628,8 +670,10 @@ int main() {
             // earned level interrupts play for an attribute choice.
             if (player.stats && !player.stats->checkAlive())
                 gameState = GameState::GAME_OVER;
-            else if (player.stats && player.stats->hasPendingLevelUp())
+            else if (player.stats && player.stats->hasPendingLevelUp()) {
                 gameState = GameState::LEVEL_UP;
+                audio.play(Sfx::LEVELUP);
+            }
 
             if      (IsKeyPressed(KEY_ESCAPE)) gameState = GameState::PAUSED;
             else if (IsKeyPressed(KEY_I))      gameState = GameState::INVENTORY;
@@ -836,6 +880,7 @@ int main() {
 
     for (Pickup& p : pickups) delete p.item;   // free any drops still on the ground
 
+    audio.shutdown();
     CloseWindow();
     return 0;
 }

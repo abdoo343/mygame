@@ -1,5 +1,21 @@
 # Changelog — Ashen Depths
 
+## [Audio — procedural SFX + ambient music] — 2026-06-26
+Sound, with **no external assets**: every effect is synthesized by
+`tools/gen_sfx.py` (standard-library only) into `assets/sfx/*.wav`. Build clean.
+### Added
+- **`AudioManager`** (`include/AudioManager.*`): loads a 16-effect SFX bank and
+  two streamed ambient loops; per-play SFX volume, music volume, and a mute, all
+  no-op-safe if there's no audio device (headless boxes stay silent, not broken).
+- **16 SFX** wired to gameplay: jump, attack, parry, hurt, enemy hit/die, dash,
+  pickup, checkpoint, door, level-up, boss hit/die, focus, and two UI blips.
+- **Ambient music** that follows the world: a warm pad on the Surface, a dark
+  drone in the Corrupted depths and on the menu (seamless 8s loops).
+- **`tools/gen_sfx.py`** — deterministic chiptune-style synthesizer (square/sine
+  tones, noise bursts, enveloped, with two detuned drone pads).
+
+---
+
 ## [Hazards & Doors — wiring the inert tiles] — 2026-06-26
 The `SPIKE` (`^`) and `DOOR` (`D`) tiles that previously only parsed and rendered
 are now live. Build stays clean (0 warnings).

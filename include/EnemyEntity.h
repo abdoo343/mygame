@@ -72,6 +72,16 @@ struct EnemyEntity {
     float stunTimer     = 0.0f;
     float hitFlashTimer = 0.0f;
     float alertTimer    = 0.0f;   // "!" pop the moment it spots the player
+    float deadTimer     = 0.0f;   // time since death (fades the corpse marker)
+
+    // --- Knockback (deflect shove) ---
+    // The state machine rewrites velocity.x every update, so a shove written
+    // there from outside would vanish before it ever integrates. Instead the
+    // shove is stored here and update() plays it back for its brief window,
+    // overriding state motion so the push-back actually reads on screen.
+    float knockbackVX    = 0.0f;
+    float knockbackTimer = 0.0f;
+    void  applyKnockback(float vx) { knockbackVX = vx; knockbackTimer = 0.12f; }
 
     // --- Posture (Sekiro-style deflect meter) ---
     // Deflecting the enemy's strikes builds posture fast; landing nail hits builds

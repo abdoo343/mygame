@@ -81,7 +81,12 @@ const char* InputMap::codeName(int code) {
     }
 
     // Letters and digits map straight to their glyphs (raylib uses ASCII codes).
-    static char buf[16];
+    // A small ring of buffers (instead of one static) so several codeName()
+    // results can coexist as arguments to one printf-style call — with a single
+    // buffer, "J", "K", "F" in one hint line would all alias to the last call.
+    static char bufs[8][16];
+    static int  bi = 0;
+    char* buf = bufs[bi++ & 7];
     if (code >= KEY_A && code <= KEY_Z) { buf[0] = (char)code;            buf[1] = 0; return buf; }
     if (code >= KEY_ZERO && code <= KEY_NINE) { buf[0] = (char)code;      buf[1] = 0; return buf; }
 
@@ -107,7 +112,7 @@ const char* InputMap::codeName(int code) {
         case KEY_SLASH:       return "/";
         default: break;
     }
-    snprintf(buf, sizeof(buf), "Key %d", code);
+    snprintf(buf, sizeof(bufs[0]), "Key %d", code);
     return buf;
 }
 

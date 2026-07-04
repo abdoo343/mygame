@@ -1,5 +1,41 @@
 # Changelog — Ashen Depths
 
+## [Polish pass — deflect knockback, loot revival, live hints] — 2026-07-05
+Build clean (0 warnings).
+### Fixed
+- **Deflect knockback actually moves the enemy now.** The shove was written
+  straight into `velocity.x`, which the enemy state machine overwrote on its
+  very next tick (`settle()` zeroes it), so it never integrated. EnemyEntity
+  now stores the shove (`applyKnockback`) and plays it back for a short window
+  that overrides state motion — the deflect finally reads physically.
+- **Loot drops were dead code.** The whole Pickup pipeline (collect, draw,
+  free) survived V2, but nothing ever *spawned* a pickup after the XP removal —
+  so the bag, equipment bonuses and the Inventory screen were unreachable
+  content. Kills now have an 18% chance to drop gear (weapon/armor/talisman
+  only — no potions, healing stays soul-only), with stats scaling by the foe's
+  max HP so later areas drop better gear.
+- **`InputMap::codeName` static-buffer aliasing.** Letter/digit/fallback labels
+  shared ONE static buffer, so any two results used in the same printf-style
+  call aliased to the last one. Now a ring of 8 buffers (and the fallback's
+  `sizeof` corrected to the element, not the pointer).
+- **Stale controls hints.** The menu still said "Z/J Attack | X/K Parry |
+  T Theme" (none of which match the real defaults). Both the menu and in-game
+  hint lines are now BUILT FROM THE LIVE BINDINGS via `controlsHint()`, so they
+  stay correct after any rebind.
+### Changed
+- **Debug area-cycle moved T → F1.** It also fires each area's ability unlock
+  (via `spawnInto`), so a stray gameplay press of T — one slip from WASD —
+  could leak Dash/Wall-Jump/Pogo. A function key can't be hit by accident.
+- **"Defeated!" corpse marker fades out** over ~1.6s instead of floating in
+  place forever.
+- **`drawSky` is one gradient quad** (`DrawRectangleGradientV`) instead of 720
+  per-frame `DrawLine` strips — identical output, far cheaper.
+### Removed
+- `GameState::LEVEL_UP` — dead enum value left over from the pre-V2 leveling
+  system (no code referenced it).
+
+---
+
 ## [Audit — ESC fix + enemy-variety distribution] — 2026-06-27
 Build clean.
 ### Fixed

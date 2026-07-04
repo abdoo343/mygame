@@ -11,6 +11,7 @@
 
 #include <vector>
 #include <memory>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <cmath>
@@ -64,18 +65,10 @@ static const ThemePalette THEME_PALETTES[] = {
 
 // ── Drawing helpers ───────────────────────────────────────────────────────────
 
-// Vertical gradient sky using horizontal strips
+// Vertical gradient sky — one GPU-interpolated quad instead of the previous
+// 720 per-frame DrawLine strips (identical output, far cheaper).
 static void drawSky(Color top, Color bot) {
-    for (int y = 0; y < SCREEN_H; y++) {
-        float t = (float)y / SCREEN_H;
-        Color c = {
-            (unsigned char)(top.r + (bot.r - top.r) * t),
-            (unsigned char)(top.g + (bot.g - top.g) * t),
-            (unsigned char)(top.b + (bot.b - top.b) * t),
-            255
-        };
-        DrawLine(0, y, SCREEN_W, y, c);
-    }
+    DrawRectangleGradientV(0, 0, SCREEN_W, SCREEN_H, top, bot);
 }
 
 // Corrupted area: pulsing crimson particles (simple circles)
@@ -142,8 +135,25 @@ static void drawHUD(const PlayerEntity& player, WorldTheme theme) {
              THEME_PALETTES[(int)theme].ambientText);
 }
 
+// One-line gameplay controls hint built from the LIVE bindings, so it stays
+// correct after a rebind (the old hardcoded string drifted out of date twice).
+// codeName's ring of buffers makes the back-to-back calls safe in one snprintf.
+static const char* controlsHint(const InputMap& in) {
+    static char buf[256];
+    snprintf(buf, sizeof(buf),
+             "%s Jump | %s Attack (+Down Pogo) | %s Parry | %s Dash | %s Focus | %s Bag | C Charms | M Map | ESC Pause",
+             InputMap::codeName(in.primary[(int)Action::Jump]),
+             InputMap::codeName(in.primary[(int)Action::Attack]),
+             InputMap::codeName(in.primary[(int)Action::Parry]),
+             InputMap::codeName(in.primary[(int)Action::Dash]),
+             InputMap::codeName(in.primary[(int)Action::Focus]),
+             InputMap::codeName(in.primary[(int)Action::Inventory]));
+    return buf;
+}
+
 // ── Main menu ─────────────────────────────────────────────────────────────────
-static void updateDrawMainMenu(GameState& state, bool& running, float time, bool hasSave) {
+static void updateDrawMainMenu(GameState& state, bool& running, float time, bool hasSave,
+                               const InputMap& controls) {
     // Animated dark background
     drawSky({8, 4, 18, 255}, {20, 8, 35, 255});
     drawCorruptionParticles(time);
@@ -174,9 +184,13 @@ static void updateDrawMainMenu(GameState& state, bool& running, float time, bool
     DrawText(quit, SCREEN_W/2 - MeasureText(quit, 18)/2, 485, 18,
              {130, 120, 150, 255});
 
-    // Controls hint
-    DrawText("WASD/Arrows Move  |  SPACE Jump  |  Z/J Attack  |  X/K Parry  |  T Theme",
-             20, SCREEN_H - 30, 15, {80, 70, 100, 255});
+    // Controls hint — built from the live bindings so it survives rebinds.
+    static char moveHint[300];
+    snprintf(moveHint, sizeof(moveHint), "%s/%s Move  |  %s",
+             InputMap::codeName(controls.primary[(int)Action::Left]),
+             InputMap::codeName(controls.primary[(int)Action::Right]),
+             controlsHint(controls));
+    DrawText(moveHint, 20, SCREEN_H - 30, 15, {80, 70, 100, 255});
 
     if (IsKeyPressed(KEY_ENTER)) state   = GameState::PLAYING;
     if (IsKeyPressed(KEY_ESCAPE)) running = false;
@@ -1161,8 +1175,11 @@ int main() {
             cam.target = { fminf(fmaxf(cx, halfW), maxX),
                            fminf(fmaxf(cy, halfH), maxY) };
 
-            // T key cycles forward through the area progression (debug shortcut)
-            if (IsKeyPressed(KEY_T)) {
+            // F1 cycles forward through the area progression. DEBUG ONLY: it
+            // also fires each area's ability unlock, so it must live on a
+            // function key where a stray gameplay press can't leak progression
+            // (it used to sit on T, one slip away from WASD).
+            if (IsKeyPressed(KEY_F1)) {
                 int idx    = (areaIndex(map) + 1) % AREA_COUNT;
                 map        = areas[idx];
                 worldTheme = areaThemes[idx];
@@ -1191,7 +1208,7 @@ int main() {
                         if (e.shielded) e.breakShield();    // deflecting drops the guard
                         bool broke = e.addPosture(POSTURE_PER_DEFLECT);
                         // Shove the enemy back a touch so a deflect reads physically.
-                        e.velocity.x = (e.position.x < player.position.x ? -1.0f : 1.0f) * 140.0f;
+                        e.applyKnockback((e.position.x < player.position.x ? -1.0f : 1.0f) * 140.0f);
                         parryFlashTimer = 0.7f;
                         if (broke) {                       // posture shattered -> stagger
                             e.breakPosture();
@@ -1316,6 +1333,25 @@ int main() {
                             coins += reward;
                             coinFlashAmt   = reward;
                             coinFlashTimer = 1.2f;
+
+                            // Occasional GEAR drop (weapon/armor/talisman only —
+                            // V2 has no potions, healing is soul-only). Stats
+                            // scale gently with the foe's toughness so later
+                            // areas drop meaningfully better gear.
+                            if (GetRandomValue(0, 99) < 18) {
+                                int tier = 1 + e.getMaxHP() / 60;
+                                Item* drop = nullptr;
+                                switch (GetRandomValue(0, 2)) {
+                                    case 0:  drop = new Weapon (0, "Ashen Blade",   "Dropped by a foe", 2 + tier * 2); break;
+                                    case 1:  drop = new Armor  (0, "Ashen Plate",   "Dropped by a foe", 1 + tier);     break;
+                                    default: drop = new Talisman(0, "Ashen Trinket","Dropped by a foe", 2 + tier);     break;
+                                }
+                                Pickup p;
+                                p.position = { e.position.x + e.width  * 0.5f,
+                                               e.position.y + e.height * 0.5f };
+                                p.item = drop;
+                                pickups.push_back(p);
+                            }
                         }
                         break;   // one enemy per swing
                     }
@@ -1594,7 +1630,7 @@ int main() {
         ClearBackground(BLACK);
 
         if (gameState == GameState::MAIN_MENU) {
-            updateDrawMainMenu(gameState, running, gameTime, hasSave);
+            updateDrawMainMenu(gameState, running, gameTime, hasSave, controls);
         }
         else if ((gameState == GameState::SETTINGS || gameState == GameState::CONTROLS)
                  && settingsReturn == GameState::MAIN_MENU) {
@@ -1833,7 +1869,7 @@ int main() {
                 DrawRectangleLines(SCREEN_W/2 - w/2, SCREEN_H/2 + 122, w, 8, {120, 110, 160, 255});
             }
 
-            const char* hint = "Space Jump | J/LMB Attack (+Down Pogo) | K/RMB Parry | Shift Dash | F Focus | I Bag | C Charms | M Map | ESC Pause";
+            const char* hint = controlsHint(controls);
             DrawText(hint, SCREEN_W/2 - MeasureText(hint, 15)/2, SCREEN_H - 28, 15, {80, 70, 100, 255});
 
             if (gameState == GameState::PAUSED)    drawPauseOverlay();

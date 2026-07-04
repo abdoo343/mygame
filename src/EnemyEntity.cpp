@@ -182,7 +182,25 @@ void EnemyEntity::update(float dt, const Tilemap& map, Vector2 playerCenter) {
         collideWithMap(dt, map);
     };
 
-    if (!alive()) { settle(); return; }
+    if (!alive()) { deadTimer += dt; settle(); return; }
+
+    // A live deflect shove overrides state motion for its short window (the
+    // state machine would overwrite velocity.x on its next tick otherwise).
+    // Timers/states are frozen meanwhile — it reads as a brief reel backward.
+    if (knockbackTimer > 0.0f) {
+        knockbackTimer -= dt;
+        velocity.x = knockbackVX;
+        if (kind == EnemyKind::FLYER) {          // flyers ignore gravity/tiles
+            position.x += velocity.x * dt;
+            float maxX = map.pixelWidth() - width;
+            if (position.x < 0.0f) position.x = 0.0f;
+            if (position.x > maxX) position.x = maxX;
+        } else {
+            velocity.y += gravity * dt;
+            collideWithMap(dt, map);
+        }
+        return;
+    }
 
     // Flyers run an entirely separate, gravity-free brain.
     if (kind == EnemyKind::FLYER) { updateFlyer(dt, map, playerCenter); return; }
@@ -393,8 +411,12 @@ void EnemyEntity::collideWithMap(float dt, const Tilemap& map) {
 
 void EnemyEntity::draw() const {
     if (!alive()) {
+        // Corpse marker fades out over a moment instead of floating forever.
+        const float FADE = 1.6f;
+        if (deadTimer >= FADE) return;
+        unsigned char a = (unsigned char)(200.0f * (1.0f - deadTimer / FADE));
         DrawText("Defeated!", (int)position.x - 6, (int)position.y - 22, 15,
-                 {200, 80, 80, 200});
+                 {200, 80, 80, a});
         return;
     }
 
